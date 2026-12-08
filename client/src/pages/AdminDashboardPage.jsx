@@ -1,0 +1,268 @@
+import React, { useEffect, useState } from 'react';
+import { Lock, LogOut, Plus, Trash2, Upload, Loader2, Building2, Image as ImageIcon, HardHat, Inbox, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
+import { api, getAuthToken, setAuthToken } from '../services/api';
+
+export default function AdminDashboardPage() {
+  const [admin, setAdmin] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+
+  const [activeTab, setActiveTab] = useState('projects');
+  const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [selectedProjectDetail, setSelectedProjectDetail] = useState(null);
+  const [enquiries, setEnquiries] = useState([]);
+  const [updates, setUpdates] = useState([]);
+  const [toast, setToast] = useState({ type: '', text: '' });
+  const [busy, setBusy] = useState(false);
+
+  const [editingId, setEditingId] = useState(null);
+  const [projectForm, setProjectForm] = useState({
+    name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false,
+  });
+  const [heroFile, setHeroFile] = useState(null);
+  const [mediaForm, setMediaForm] = useState({ category: 'exterior', title: '', caption: '', file: null });
+  const [brochureFile, setBrochureFile] = useState(null);
+  const [progressForm, setProgressForm] = useState({
+    milestone_title: '', update_date: new Date().toISOString().slice(0, 10), phase_badge: 'Superstructure', description: '', files: [],
+  });
+
+  const notify = (type, text) => {
+    setToast({ type, text });
+    setTimeout(() => setToast({ type: '', text: '' }), 5000);
+  };
+
+  useEffect(() => {
+    if (!getAuthToken()) { setCheckingAuth(false); return; }
+    api.verifyAdmin().then((res) => setAdmin(res.admin)).catch(() => setAuthToken(null)).finally(() => setCheckingAuth(false));
+  }, []);
+
+  const loadDashboardData = async () => {
+    try {
+      const [projs, enqs, prog] = await Promise.all([api.getProjects(), api.getEnquiries(), api.getConstructionProgress('all')]);
+      setProjects(projs);
+      setEnquiries(enqs);
+      setUpdates(prog);
+      if (projs.length > 0 && !selectedProjectId) setSelectedProjectId(String(projs[0].id));
+    } catch (err) { notify('error', err.message); }
+  };
+
+  useEffect(() => { if (admin) loadDashboardData(); }, [admin]);
+
+  useEffect(() => {
+    if (!admin || !selectedProjectId) return;
+    const found = projects.find((p) => String(p.id) === String(selectedProjectId));
+    if (found) api.getProjectBySlug(found.slug).then(setSelectedProjectDetail).catch(() => {});
+  }, [admin, selectedProjectId, projects]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      const res = await api.adminLogin(loginForm);
+      setAuthToken(res.token);
+      setAdmin(res.admin);
+    } catch (err) { setLoginError(err.message); } finally { setLoginLoading(false); }
+  };
+
+  const handleSaveProject = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('name', projectForm.name);
+      fd.append('location', projectForm.location);
+      fd.append('status', projectForm.status);
+      fd.append('tagline', projectForm.tagline);
+      fd.append('overview', projectForm.overview);
+      fd.append('amenities', JSON.stringify(projectForm.amenitiesText.split('\n').map((s) => s.trim()).filter(Boolean)));
+      fd.append('hero_image', projectForm.hero_image);
+      fd.append('is_demo', String(projectForm.is_demo));
+      if (heroFile) fd.append('hero_image_file', heroFile);
+      if (editingId) { await api.updateProject(editingId, fd); notify('success', 'Development updated.'); }
+      else { await api.createProject(fd); notify('success', 'Development created.'); }
+      setEditingId(null);
+      setProjectForm({ name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false });
+      setHeroFile(null);
+      await loadDashboardData();
+    } catch (err) { notify('error', err.message); } finally { setBusy(false); }
+  };
+
+  if (checkingAuth) return <div className="min-h-screen flex items-center justify-center bg-obsidian text-gold pt-20"><Loader2 className="w-8 h-8 animate-spin" /></div>;
+
+  if (!admin) {
+    return (
+      <div className="min-h-screen bg-obsidian flex items-center justify-center px-5 pt-28 pb-16">
+        <div className="max-w-md w-full bg-charcoal border border-gold/30 p-8 md:p-10 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 mx-auto border border-gold/40 flex items-center justify-center text-gold mb-4"><Lock className="w-5 h-5" /></div>
+            <p className="text-[11px] uppercase tracking-[0.28em] text-gold">XLNC Prime Developers</p>
+            <h1 className="font-serif text-4xl text-champagne">Administrator Portal</h1>
+          </div>
+          {loginError && <div className="bg-red-950/50 border border-red-500/40 text-red-200 p-3.5 text-xs">{loginError}</div>}
+          <form onSubmit={handleLogin} className="space-y-4">
+            <input type="email" required value={loginForm.email} onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })} placeholder="admin@xlncprime.com" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
+            <input type="password" required value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Password" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
+            <button type="submit" disabled={loginLoading} className="w-full bg-gold hover:bg-champagne text-obsidian font-semibold text-xs uppercase tracking-[0.22em] py-4 flex items-center justify-center gap-2">
+              {loginLoading && <Loader2 className="w-4 h-4 animate-spin" />} Sign In
+            </button>
+          </form>
+          <p className="text-[11px] text-center text-muted border-t border-white/10 pt-4">
+            Default login: <span className="text-champagne">admin@xlncprime.com</span> / <span className="text-champagne">ChangeMe@XLNC2026</span>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-obsidian pt-32 pb-24">
+      <div className="max-w-7xl mx-auto px-5 md:px-10 space-y-10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gold/20 pb-8">
+          <div>
+            <p className="text-xs uppercase tracking-[0.26em] text-gold">Management Portal</p>
+            <h1 className="font-serif text-4xl md:text-5xl text-champagne mt-1">Admin Dashboard</h1>
+          </div>
+          <button onClick={() => { setAuthToken(null); setAdmin(null); }} className="self-start inline-flex items-center gap-2 border border-gold/40 text-champagne text-xs uppercase tracking-[0.2em] px-5 py-3">
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
+        </div>
+
+        {toast.text && (
+          <div className={`p-4 border text-sm flex items-center gap-3 ${toast.type === 'error' ? 'bg-red-950/60 border-red-500/40 text-red-200' : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'}`}>
+            {toast.type === 'error' ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
+            <span>{toast.text}</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {[
+            { key: 'projects', label: 'Projects', icon: Building2 },
+            { key: 'media', label: 'Photos & Brochures', icon: ImageIcon },
+            { key: 'progress', label: 'Construction & Videos', icon: HardHat },
+            { key: 'enquiries', label: `Enquiries (${enquiries.length})`, icon: Inbox },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button key={tab.key} onClick={() => setActiveTab(tab.key)} className={`inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] px-5 py-3.5 border ${activeTab === tab.key ? 'bg-gold text-obsidian border-gold font-semibold' : 'bg-charcoal border-white/10 text-ivory/80'}`}>
+                <Icon className="w-4 h-4" /> {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === 'projects' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <form onSubmit={handleSaveProject} className="lg:col-span-6 bg-charcoal border border-white/10 p-7 space-y-4">
+              <h2 className="font-serif text-3xl text-champagne">{editingId ? 'Edit Development' : 'Add Development'}</h2>
+              <input type="text" required placeholder="Project Name" value={projectForm.name} onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="text" required placeholder="Location" value={projectForm.location} onChange={(e) => setProjectForm({ ...projectForm, location: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="text" placeholder="Status" value={projectForm.status} onChange={(e) => setProjectForm({ ...projectForm, status: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="text" placeholder="Tagline" value={projectForm.tagline} onChange={(e) => setProjectForm({ ...projectForm, tagline: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <textarea rows={3} placeholder="Overview" value={projectForm.overview} onChange={(e) => setProjectForm({ ...projectForm, overview: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <textarea rows={3} placeholder="Amenities (one per line)" value={projectForm.amenitiesText} onChange={(e) => setProjectForm({ ...projectForm, amenitiesText: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="file" accept="image/*" onChange={(e) => setHeroFile(e.target.files?.[0] || null)} className="w-full text-xs text-muted" />
+              <button type="submit" disabled={busy} className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5 flex items-center justify-center gap-2"><Plus className="w-4 h-4" />{editingId ? 'Save Changes' : 'Create Project'}</button>
+            </form>
+            <div className="lg:col-span-6 space-y-4">
+              {projects.map((p) => (
+                <div key={p.id} className="bg-charcoal border border-white/10 p-5 flex items-center justify-between gap-4">
+                  <div><h3 className="font-serif text-2xl text-ivory">{p.name}</h3><p className="text-xs text-gold">{p.location}</p></div>
+                  <div className="flex gap-2">
+                    <button onClick={() => { setEditingId(p.id); setProjectForm({ name: p.name, location: p.location, status: p.status, tagline: p.tagline, overview: p.overview, amenitiesText: (p.amenities || []).join('\n'), hero_image: p.hero_image || '', is_demo: Boolean(p.is_demo) }); }} className="text-xs border border-gold/40 text-champagne px-4 py-2">Edit</button>
+                    <button onClick={async () => { await api.deleteProject(p.id); loadDashboardData(); }} className="p-2 border border-red-500/40 text-red-300"><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'media' && (
+          <div className="space-y-8">
+            <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-charcoal border border-white/15 px-4 py-3 text-sm text-ivory">
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+              <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('category', mediaForm.category); fd.append('title', mediaForm.title); fd.append('caption', mediaForm.caption); fd.append('file', mediaForm.file); await api.uploadProjectMedia(selectedProjectId, fd); notify('success', 'Photo uploaded.'); loadDashboardData(); }} className="bg-charcoal border border-white/10 p-7 space-y-4">
+                <h3 className="font-serif text-3xl text-champagne">Upload Photograph</h3>
+                <select value={mediaForm.category} onChange={(e) => setMediaForm({ ...mediaForm, category: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory">
+                  <option value="exterior">Exterior Render</option>
+                  <option value="interior">Interior Gallery</option>
+                  <option value="floorplan">Floor Plan Visual</option>
+                </select>
+                <input type="text" placeholder="Title" value={mediaForm.title} onChange={(e) => setMediaForm({ ...mediaForm, title: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+                <input type="file" accept="image/*" required onChange={(e) => setMediaForm({ ...mediaForm, file: e.target.files?.[0] || null })} className="w-full text-xs text-muted" />
+                <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5 flex items-center justify-center gap-2"><Upload className="w-4 h-4" /> Upload Photo</button>
+              </form>
+              <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('brochure', brochureFile); await api.uploadBrochure(selectedProjectId, fd); notify('success', 'Brochure PDF published.'); loadDashboardData(); }} className="bg-charcoal border border-white/10 p-7 space-y-4">
+                <h3 className="font-serif text-3xl text-champagne">Upload Brochure PDF</h3>
+                {selectedProjectDetail?.brochure_url && <p className="text-xs text-champagne flex items-center gap-2"><FileText className="w-4 h-4" /> {selectedProjectDetail.brochure_url}</p>}
+                <input type="file" accept="application/pdf" required onChange={(e) => setBrochureFile(e.target.files?.[0] || null)} className="w-full text-xs text-muted" />
+                <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5">Publish Brochure PDF</button>
+              </form>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              {(selectedProjectDetail?.media || []).map((m) => (
+                <div key={m.id} className="bg-charcoal border border-white/10 overflow-hidden">
+                  <img src={m.file_url} alt={m.title} className="w-full h-44 object-cover" />
+                  <div className="p-4 flex justify-between items-center">
+                    <div><span className="text-[10px] uppercase text-gold">{m.category}</span><p className="text-sm text-ivory">{m.title}</p></div>
+                    <button onClick={async () => { await api.deleteMedia(m.id); loadDashboardData(); }} className="text-red-300"><Trash2 className="w-4 h-4" /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'progress' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('milestone_title', progressForm.milestone_title); fd.append('update_date', progressForm.update_date); fd.append('phase_badge', progressForm.phase_badge); fd.append('description', progressForm.description); Array.from(progressForm.files || []).forEach((f) => fd.append('files', f)); await api.publishProgressUpdate(selectedProjectId, fd); notify('success', 'Construction update published.'); loadDashboardData(); }} className="lg:col-span-5 bg-charcoal border border-white/10 p-7 space-y-4">
+              <h2 className="font-serif text-3xl text-champagne">Publish Construction Update</h2>
+              <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory">
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <input type="text" required placeholder="Milestone Title" value={progressForm.milestone_title} onChange={(e) => setProgressForm({ ...progressForm, milestone_title: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="date" required value={progressForm.update_date} onChange={(e) => setProgressForm({ ...progressForm, update_date: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="text" placeholder="Phase Badge" value={progressForm.phase_badge} onChange={(e) => setProgressForm({ ...progressForm, phase_badge: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <textarea rows={4} required placeholder="Progress Description" value={progressForm.description} onChange={(e) => setProgressForm({ ...progressForm, description: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime" onChange={(e) => setProgressForm({ ...progressForm, files: e.target.files })} className="w-full text-xs text-muted" />
+              <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5">Publish Site Update</button>
+            </form>
+            <div className="lg:col-span-7 space-y-4">
+              {updates.map((u) => (
+                <div key={u.id} className="bg-charcoal border border-white/10 p-5 flex justify-between gap-4">
+                  <div><p className="text-xs text-gold">{u.project_name} · {u.update_date}</p><h4 className="font-serif text-2xl text-ivory">{u.milestone_title}</h4><p className="text-xs text-ivory/75 mt-1">{u.description}</p></div>
+                  <button onClick={async () => { await api.deleteProgressUpdate(u.id); loadDashboardData(); }} className="text-red-300"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'enquiries' && (
+          <div className="space-y-4">
+            {enquiries.length === 0 ? <div className="bg-charcoal border border-white/10 p-10 text-center text-muted text-sm">No enquiries yet.</div> : enquiries.map((enq) => (
+              <div key={enq.id} className="bg-charcoal border border-white/10 p-6 flex flex-col md:flex-row justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-3"><span className="font-serif text-2xl text-ivory">{enq.full_name}</span><span className="text-[11px] border border-gold/30 text-gold px-2.5 py-0.5">{enq.project_name}</span></div>
+                  <p className="text-xs text-champagne/80 mt-1">{enq.email} · {enq.phone}</p>
+                  <p className="text-sm text-ivory/80 mt-2">{enq.message}</p>
+                </div>
+                <select value={enq.status} onChange={async (e) => { await api.updateEnquiryStatus(enq.id, e.target.value); loadDashboardData(); }} className="self-start bg-obsidian border border-gold/35 px-4 py-2 text-xs text-champagne">
+                  <option value="New">New</option>
+                  <option value="Contacted">Contacted</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
