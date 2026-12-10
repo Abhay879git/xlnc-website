@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin } from 'lucide-react';
+import { Mail, MapPin, Phone, MessageCircle } from 'lucide-react';
 import XLNCLogo from './XLNCLogo';
 
 export default function Footer() {
@@ -37,6 +37,18 @@ export default function Footer() {
               <a href="mailto:Xlncprimedevlop@gmail.com" className="flex items-center gap-3 hover:text-champagne">
                 <Mail className="w-4 h-4 text-gold shrink-0" /><span>Xlncprimedevlop@gmail.com</span>
               </a>
+              <a href="tel:+918928914464" className="flex items-center gap-3 hover:text-champagne">
+  <Phone className="w-4 h-4 text-gold shrink-0" />
+  <span>+91 89289 14464</span>
+</a>
+<a
+  href="https://wa.me/918928914464?text=Hello%20XLNC%20Prime%20Developers"
+  target="_blank"
+  rel="noreferrer"
+  className="inline-flex items-center gap-2.5 text-xs uppercase tracking-[0.18em] text-gold border border-gold/35 hover:bg-gold hover:text-obsidian px-4 py-2.5 transition-all mt-2"
+>
+  <MessageCircle className="w-4 h-4" /> WhatsApp Concierge
+</a>
             </div>
           </div>
         </div>
