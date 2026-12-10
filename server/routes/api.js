@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { readDb, writeDb, nextId } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
@@ -70,9 +70,40 @@ function slugify(str) {
   return str.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
 
+function getBunnyConfig() {
+  const libraryId = process.env.BUNNY_STREAM_LIBRARY_ID?.trim();
+  const apiKey = process.env.BUNNY_STREAM_API_KEY?.trim();
+  if (!libraryId || !apiKey) {
+    const error = new Error('Video uploads are not configured yet.');
+    error.status = 503;
+    throw error;
+  }
+  return { libraryId, apiKey };
+}
+
+function signBunnyUpload(libraryId, apiKey, videoId) {
+  const expirationTime = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+  const signature = createHash('sha256')
+    .update(`${libraryId}${apiKey}${expirationTime}${videoId}`)
+    .digest('hex');
+  return { expirationTime, signature };
+}
+
+async function bunnyRequest(url, options = {}) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const error = new Error(`Video service request failed (${response.status}).`);
+    error.status = response.status === 404 ? 404 : 502;
+    throw error;
+  }
+  return response.status === 204 ? null : response.json().catch(() => ({}));
+}
+
 router.get('/projects', (_req, res) => {
   const db = readDb();
-  const sorted = [...db.projects].sort((a, b) => (a.display_order || 99) - (b.display_order || 99));
+  const sorted = db.projects
+    .map(({ hero_video_pending: _pendingVideo, ...project }) => project)
+    .sort((a, b) => (a.display_order || 99) - (b.display_order || 99));
   res.json(sorted);
 });
 
@@ -86,7 +117,8 @@ router.get('/projects/:slug', (req, res) => {
     .filter((u) => u.project_id === project.id)
     .sort((a, b) => b.update_date.localeCompare(a.update_date));
 
-  res.json({ ...project, media, construction_updates: updates });
+  const { hero_video_pending: _pendingVideo, ...publicProject } = project;
+  res.json({ ...publicProject, media, construction_updates: updates });
 });
 
 router.get('/construction-progress', (req, res) => {
@@ -248,12 +280,137 @@ router.delete('/admin/projects/:id', requireAdmin, async (req, res) => {
   db.project_media.filter((m) => m.project_id === pid).forEach((m) => removeUpload(m.file_url));
   db.construction_updates.filter((u) => u.project_id === pid).forEach((u) => (u.media_items || []).forEach((m) => removeUpload(m.url)));
   const project = db.projects.find((p) => p.id === pid);
+  const videoIds = [...new Set([project.hero_video?.video_id, project.hero_video_pending?.video_id].filter(Boolean))];
+  if (videoIds.length) {
+    try {
+      const { libraryId, apiKey } = getBunnyConfig();
+      for (const videoId of videoIds) {
+        try {
+          await bunnyRequest(`https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`, {
+            method: 'DELETE', headers: { AccessKey: apiKey, Accept: 'application/json' },
+          });
+        } catch (error) { if (error.status !== 404) throw error; }
+      }
+    } catch (error) {
+      if (error.status !== 404) return res.status(error.status || 502).json({ error: 'Could not remove the project video from video hosting.' });
+    }
+  }
   removeUpload(project.brochure_url);
   db.projects = db.projects.filter((p) => p.id !== pid);
   db.project_media = db.project_media.filter((m) => m.project_id !== pid);
   db.construction_updates = db.construction_updates.filter((u) => u.project_id !== pid);
   await writeDb(db);
   res.json({ deleted: true });
+});
+
+router.post('/admin/projects/:id/video-upload', requireAdmin, async (req, res) => {
+  const db = readDb();
+  const project = db.projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+
+  const { title, fileName, mimeType, sizeBytes } = req.body || {};
+  const allowedVideoTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+  if (!title?.trim() || title.trim().length > 180 || !fileName?.trim() || fileName.length > 240) {
+    return res.status(400).json({ error: 'A video title and valid filename are required.' });
+  }
+  if (!allowedVideoTypes.includes(mimeType)) return res.status(400).json({ error: 'Choose an MP4, WebM, or MOV video.' });
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > 5 * 1024 * 1024 * 1024) {
+    return res.status(400).json({ error: 'The video must be smaller than 5 GB.' });
+  }
+  if (project.hero_video_pending) return res.status(409).json({ error: 'This project already has an unfinished video upload. Resume it or remove it first.' });
+
+  try {
+    const { libraryId, apiKey } = getBunnyConfig();
+    const created = await bunnyRequest(`https://video.bunnycdn.com/library/${libraryId}/videos`, {
+      method: 'POST',
+      headers: { AccessKey: apiKey, Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title.trim() }),
+    });
+    if (!created?.guid) throw new Error('Video service did not return a video ID.');
+
+    const now = new Date().toISOString();
+    project.hero_video_pending = { video_id: created.guid, title: title.trim(), file_name: fileName.trim(), created_at: now };
+    await writeDb(db);
+    const { expirationTime, signature } = signBunnyUpload(libraryId, apiKey, created.guid);
+    res.status(201).json({ videoId: created.guid, libraryId, expirationTime, signature });
+  } catch (error) {
+    console.error('Bunny video upload setup failed:', error.message);
+    res.status(error.status || 502).json({ error: error.status === 503 ? error.message : 'Could not prepare the video upload. Check the video service configuration and try again.' });
+  }
+});
+
+router.get('/admin/projects/:id/video', requireAdmin, (req, res) => {
+  const project = readDb().projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+  res.json({ video: project.hero_video || null, pending: project.hero_video_pending || null });
+});
+
+router.post('/admin/projects/:id/video-upload/:videoId/credentials', requireAdmin, (req, res) => {
+  const project = readDb().projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+  if (project.hero_video_pending?.video_id !== req.params.videoId) return res.status(404).json({ error: 'No matching unfinished upload was found for this project.' });
+  try {
+    const { libraryId, apiKey } = getBunnyConfig();
+    const { expirationTime, signature } = signBunnyUpload(libraryId, apiKey, req.params.videoId);
+    res.json({ videoId: req.params.videoId, libraryId, expirationTime, signature });
+  } catch (error) {
+    res.status(error.status || 503).json({ error: error.message });
+  }
+});
+
+router.post('/admin/projects/:id/video-upload/:videoId/complete', requireAdmin, async (req, res) => {
+  const db = readDb();
+  const project = db.projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+  const pending = project.hero_video_pending;
+  if (!pending || pending.video_id !== req.params.videoId) return res.status(404).json({ error: 'No matching unfinished upload was found for this project.' });
+
+  const previousVideo = project.hero_video;
+  let libraryId;
+  try { ({ libraryId } = getBunnyConfig()); }
+  catch (error) { return res.status(error.status || 503).json({ error: error.message }); }
+  project.hero_video = {
+    provider: 'bunny',
+    library_id: libraryId,
+    video_id: pending.video_id,
+    title: pending.title,
+    status: 'processing',
+    updated_at: new Date().toISOString(),
+  };
+  delete project.hero_video_pending;
+  await writeDb(db);
+
+  if (previousVideo?.video_id && previousVideo.video_id !== pending.video_id) {
+    const { apiKey } = getBunnyConfig();
+    bunnyRequest(`https://video.bunnycdn.com/library/${libraryId}/videos/${previousVideo.video_id}`, {
+      method: 'DELETE', headers: { AccessKey: apiKey, Accept: 'application/json' },
+    }).catch((error) => console.error('Could not remove replaced Bunny video:', error.message));
+  }
+  res.json({ video: project.hero_video });
+});
+
+router.delete('/admin/projects/:id/video', requireAdmin, async (req, res) => {
+  const db = readDb();
+  const project = db.projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+  try {
+    const { libraryId, apiKey } = getBunnyConfig();
+    const toDelete = [project.hero_video?.video_id, project.hero_video_pending?.video_id].filter(Boolean);
+    for (const videoId of toDelete) {
+      try {
+        await bunnyRequest(`https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`, {
+          method: 'DELETE', headers: { AccessKey: apiKey, Accept: 'application/json' },
+        });
+      } catch (error) { if (error.status !== 404) throw error; }
+    }
+    delete project.hero_video;
+    delete project.hero_video_pending;
+    await writeDb(db);
+    res.json({ removed: true });
+  } catch (error) {
+    console.error('Bunny video removal failed:', error.message);
+    res.status(error.status || 502).json({ error: 'Could not remove this video. Please try again.' });
+  }
 });
 
 router.post('/admin/projects/:id/media', requireAdmin, imageUpload.single('file'), verifyUpload, async (req, res) => {
