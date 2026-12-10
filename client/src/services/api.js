@@ -8,6 +8,21 @@ export function setAuthToken(token) {
   else localStorage.removeItem('xlnc_admin_token');
 }
 
+export async function downloadAdminBackup() {
+  const response = await fetch(`${API_BASE}/admin/export`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || `Request failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `xlnc-prime-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 async function request(endpoint, options = {}) {
   const token = getAuthToken();
   const isFormData = options.body instanceof FormData;
@@ -41,6 +56,7 @@ export const api = {
   deleteBrochure: (pid) => request(`/admin/projects/${pid}/brochure`, { method: 'DELETE' }),
   publishProgressUpdate: (pid, fd) => request(`/admin/projects/${pid}/progress`, { method: 'POST', body: fd }),
   deleteProgressUpdate: (id) => request(`/admin/progress/${id}`, { method: 'DELETE' }),
+  updateProgressUpdate: (id, payload) => request(`/admin/progress/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   getEnquiries: () => request('/admin/enquiries'),
   updateEnquiryStatus: (id, status) =>
     request(`/admin/enquiries/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),

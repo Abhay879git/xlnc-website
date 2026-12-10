@@ -13,6 +13,8 @@ export default function ProjectCard({ project }) {
           <img
             src={project.hero_image}
             alt={project.name}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover transition-transform duration-1000 ease-out group-hover:scale-105 opacity-90 group-hover:opacity-100"
           />
         ) : (

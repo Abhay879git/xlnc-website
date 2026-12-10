@@ -2,16 +2,21 @@ import fs from 'fs';
 import path from 'path';
 import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
+import pg from 'pg';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(__dirname, 'data');
 const dbFile = path.join(dataDir, 'xlnc_db.json');
+const { Pool } = pg;
+let pool = null;
+let state = null;
+let writeQueue = Promise.resolve();
 
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
 function createSeedData() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@xlncprime.com';
-  const adminPass = process.env.ADMIN_PASSWORD || 'ChangeMe@XLNC2026';
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPass = process.env.ADMIN_PASSWORD;
 
   return {
     nextId: 100,
@@ -300,16 +305,29 @@ function createSeedData() {
 }
 
 export function readDb() {
-  if (!fs.existsSync(dbFile)) {
-    const seed = createSeedData();
-    fs.writeFileSync(dbFile, JSON.stringify(seed, null, 2));
-    return seed;
+  if (state) return state;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('The database has not been initialized. Set DATABASE_URL and restart the service.');
   }
-  return JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  if (fs.existsSync(dbFile)) state = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  else state = createSeedData();
+  return state;
 }
 
-export function writeDb(data) {
-  fs.writeFileSync(dbFile, JSON.stringify(data, null, 2));
+export async function writeDb(data) {
+  state = data;
+  const serialized = JSON.stringify(data);
+  if (pool) {
+    writeQueue = writeQueue.catch(() => {}).then(() => pool.query(
+      'UPDATE xlnc_app_state SET payload = $1::jsonb, updated_at = NOW() WHERE id = 1',
+      [serialized],
+    ));
+    await writeQueue;
+    return;
+  }
+  const tempFile = `${dbFile}.tmp`;
+  fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), { mode: 0o600 });
+  fs.renameSync(tempFile, dbFile);
 }
 
 export function nextId(data) {
@@ -317,6 +335,41 @@ export function nextId(data) {
   return data.nextId;
 }
 
-export function initDatabase() {
-  readDb();
+export async function initDatabase() {
+  if (process.env.DATABASE_URL) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ...(process.env.PGSSLMODE === 'require' ? { ssl: { rejectUnauthorized: false } } : {}),
+      max: 5,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+    });
+    await pool.query(`CREATE TABLE IF NOT EXISTS xlnc_app_state (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      payload JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    const result = await pool.query('SELECT payload FROM xlnc_app_state WHERE id = 1');
+    state = result.rows[0]?.payload || createSeedData();
+  } else {
+    if (process.env.NODE_ENV === 'production') throw new Error('DATABASE_URL is required in production.');
+    state = fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : createSeedData();
+  }
+
+  const db = state;
+  const configuredEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
+  const configuredPassword = process.env.ADMIN_PASSWORD;
+  const existing = db.admins?.find((admin) => admin.email.toLowerCase() === configuredEmail) || db.admins?.[0];
+  const passwordMatches = existing && bcrypt.compareSync(configuredPassword, existing.password_hash);
+  db.admins = [{
+    id: existing?.id || 1,
+    email: configuredEmail,
+    password_hash: passwordMatches ? existing.password_hash : bcrypt.hashSync(configuredPassword, 12),
+    name: existing?.name || 'XLNC Prime Administrator',
+  }];
+  await writeDb(db);
+}
+
+export async function closeDatabase() {
+  if (pool) await pool.end();
 }

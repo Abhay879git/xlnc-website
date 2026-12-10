@@ -11,6 +11,7 @@ export default function EnquiryForm({ projectId = null, projectName = 'General E
       projectName !== 'General Enquiry'
         ? `I would like to request the dossier and arrange a private consultation for ${projectName}.`
         : '',
+    website: '',
   });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
@@ -36,7 +37,7 @@ export default function EnquiryForm({ projectId = null, projectName = 'General E
     try {
       const res = await api.submitEnquiry({ project_id: projectId, project_name: projectName, ...form });
       setSubmittedMsg(res.message);
-      setForm({ full_name: '', email: '', phone: '', message: '' });
+      setForm({ full_name: '', email: '', phone: '', message: '', website: '' });
       setErrors({});
     } catch (err) {
       setSubmitError(err.message);
@@ -47,6 +48,10 @@ export default function EnquiryForm({ projectId = null, projectName = 'General E
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <div aria-hidden="true" className="sr-only">
+        <label htmlFor="enquiry-website">Leave this field empty</label>
+        <input id="enquiry-website" name="website" tabIndex={-1} autoComplete="off" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
+      </div>
       {submittedMsg && (
         <div className="flex items-start gap-3 bg-emerald-950/50 border border-emerald-500/40 text-emerald-200 p-4 text-sm">
           <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400 mt-0.5" />
