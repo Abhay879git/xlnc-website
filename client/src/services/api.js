@@ -176,6 +176,7 @@ export const api = {
   deleteBrochure: (pid) => request(`/admin/projects/${pid}/brochure`, { method: 'DELETE' }),
   deleteProjectVideo: (pid) => request(`/admin/projects/${pid}/video`, { method: 'DELETE' }),
   getProjectVideo: (pid) => request(`/admin/projects/${pid}/video`),
+  linkProjectVideo: (pid, videoId) => request(`/admin/projects/${pid}/video/link`, { method: 'POST', body: JSON.stringify({ videoId }) }),
   publishProgressUpdate: (pid, fd) => request(`/admin/projects/${pid}/progress`, { method: 'POST', body: fd }),
   deleteProgressUpdate: (id) => request(`/admin/progress/${id}`, { method: 'DELETE' }),
   updateProgressUpdate: (id, payload) => request(`/admin/progress/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),

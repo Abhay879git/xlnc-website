@@ -428,6 +428,44 @@ router.get('/admin/projects/:id/video', requireAdmin, (req, res) => {
   res.json({ video: project.hero_video || null, pending: project.hero_video_pending || null });
 });
 
+router.post('/admin/projects/:id/video/link', requireAdmin, async (req, res) => {
+  const db = readDb();
+  const project = db.projects.find((p) => String(p.id) === String(req.params.id));
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
+
+  const videoId = String(req.body?.videoId || '').trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(videoId)) {
+    return res.status(400).json({ error: 'Enter a valid Bunny Video ID.' });
+  }
+
+  const alreadyLinked = db.projects.find((item) => item.id !== project.id && item.hero_video?.video_id === videoId);
+  if (alreadyLinked) return res.status(409).json({ error: `This video is already connected to ${alreadyLinked.name}.` });
+
+  try {
+    const { libraryId, apiKey } = getBunnyConfig();
+    const bunnyVideo = await bunnyRequest(`https://video.bunnycdn.com/library/${libraryId}/videos/${encodeURIComponent(videoId)}`, {
+      headers: { AccessKey: apiKey, Accept: 'application/json' },
+    });
+    if (bunnyVideo?.guid !== videoId) return res.status(404).json({ error: 'That video was not found in the configured Bunny Stream library.' });
+
+    project.hero_video = {
+      provider: 'bunny',
+      library_id: libraryId,
+      video_id: videoId,
+      title: String(bunnyVideo.title || `${project.name} Project Film`).trim(),
+      status: 'processing',
+      updated_at: new Date().toISOString(),
+    };
+    // Clear the stale pointer from any failed Admin upload. Keep its Bunny object untouched.
+    delete project.hero_video_pending;
+    await writeDb(db);
+    res.json({ video: project.hero_video });
+  } catch (error) {
+    console.error('Could not connect existing Bunny video:', error.message);
+    res.status(error.status || 502).json({ error: error.status === 404 ? 'That video was not found in the configured Bunny Stream library.' : 'Could not verify this Bunny video. Check the Video ID and try again.' });
+  }
+});
+
 router.post('/admin/projects/:id/video-upload/:videoId/credentials', requireAdmin, (req, res) => {
   const project = readDb().projects.find((p) => String(p.id) === String(req.params.id));
   if (!project) return res.status(404).json({ error: 'Project not found.' });

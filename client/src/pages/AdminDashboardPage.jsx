@@ -36,6 +36,7 @@ export default function AdminDashboardPage() {
   const [mediaForm, setMediaForm] = useState({ category: 'exterior', title: '', caption: '', file: null });
   const [brochureFile, setBrochureFile] = useState(null);
   const [projectVideoFile, setProjectVideoFile] = useState(null);
+  const [existingBunnyVideoId, setExistingBunnyVideoId] = useState('');
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoBusy, setVideoBusy] = useState(false);
   const [progressForm, setProgressForm] = useState({
@@ -315,6 +316,14 @@ export default function AdminDashboardPage() {
               <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(e) => setProjectVideoFile((current) => ({ file: e.target.files?.[0] || null, title: current?.title || '' }))} className="w-full text-xs text-muted" />
               {videoBusy && <div className="space-y-2" aria-live="polite"><div className="flex justify-between text-xs text-champagne"><span>Uploading video directly to Bunny Stream</span><span>{videoProgress}%</span></div><div className="h-2 bg-obsidian"><div className="h-2 bg-gold transition-all" style={{ width: `${videoProgress}%` }} /></div><p className="text-xs text-muted">Keep this tab open until the transfer finishes. If the connection drops, select the same file again to resume.</p></div>}
               <button type="button" disabled={videoBusy || !projectVideoFile?.file || !selectedProjectId} onClick={async () => { setVideoBusy(true); setVideoProgress(0); try { await uploadProjectVideo({ projectId: selectedProjectId, file: projectVideoFile.file, title: projectVideoFile.title?.trim() || projectVideoFile.file.name, onProgress: setVideoProgress }); notify('success', 'Video uploaded. Bunny is preparing it for playback.'); setProjectVideoFile(null); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } finally { setVideoBusy(false); } }} className="w-full md:w-auto bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{videoBusy ? 'Uploading…' : 'Upload Project Video'}</button>
+              <div className="border border-white/10 p-4 space-y-3">
+                <div>
+                  <h4 className="text-lg text-champagne">Connect an Existing Bunny Video</h4>
+                  <p className="text-xs text-muted mt-1">Paste the Video ID from this site’s Bunny Stream library. The server checks that the video exists in the configured library before connecting it.</p>
+                </div>
+                <input type="text" aria-label="Existing Bunny video ID" placeholder="Bunny Video ID (GUID)" value={existingBunnyVideoId} onChange={(e) => setExistingBunnyVideoId(e.target.value)} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+                <button type="button" disabled={videoBusy || !existingBunnyVideoId.trim() || !selectedProjectId} onClick={async () => { setVideoBusy(true); try { await api.linkProjectVideo(selectedProjectId, existingBunnyVideoId.trim()); setExistingBunnyVideoId(''); notify('success', 'Existing Bunny video connected to this project.'); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } finally { setVideoBusy(false); } }} className="w-full md:w-auto border border-gold/50 text-champagne text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{videoBusy ? 'Checking video…' : 'Connect Existing Video'}</button>
+              </div>
             </section>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('category', mediaForm.category); fd.append('title', mediaForm.title); fd.append('caption', mediaForm.caption); fd.append('file', mediaForm.file); await api.uploadProjectMedia(selectedProjectId, fd); notify('success', 'Photo uploaded.'); loadDashboardData(); }} className="bg-charcoal border border-white/10 p-7 space-y-4">
