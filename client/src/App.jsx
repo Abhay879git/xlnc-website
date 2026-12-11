@@ -8,7 +8,7 @@ import ProjectDetailPage from './pages/ProjectDetailPage';
 import ConstructionProgressPage from './pages/ConstructionProgressPage';
 import ContactPage from './pages/ContactPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
-import FAQAssistant from './components/FAQAssistant';
+import ChatAssistant from './components/ChatAssistant';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -33,7 +33,7 @@ export default function App() {
           </Routes>
         </main>
         <Footer />
-        <FAQAssistant />
+        <ChatAssistant />
       </div>
     </BrowserRouter>
   );

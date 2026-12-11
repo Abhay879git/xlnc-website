@@ -57,6 +57,7 @@ if (!fs.existsSync(uploadsRoot)) fs.mkdirSync(uploadsRoot, { recursive: true });
 app.use('/uploads', express.static(uploadsRoot, { fallthrough: false, maxAge: '1d' }));
 app.use('/api/admin/login', rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'login' }));
 app.use('/api/enquiries', rateLimit({ windowMs: 15 * 60 * 1000, max: 4, keyPrefix: 'enquiry' }));
+app.use('/api/chat', rateLimit({ windowMs: 60 * 1000, max: 12, keyPrefix: 'chat' }));
 app.use('/api', apiRoutes);
 
 const clientDist = path.join(__dirname, '..', 'client', 'dist');

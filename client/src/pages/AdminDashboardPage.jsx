@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, LogOut, Plus, Trash2, Upload, Loader2, Building2, Image as ImageIcon, HardHat, Inbox, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
-import { api, clearProjectVideoUpload, downloadAdminBackup, getAuthToken, setAuthToken, uploadProjectVideo } from '../services/api';
+import { api, downloadAdminBackup, getAuthToken, setAuthToken } from '../services/api';
 
 export default function AdminDashboardPage() {
   const [admin, setAdmin] = useState(null);
@@ -35,9 +35,7 @@ export default function AdminDashboardPage() {
   const [heroFile, setHeroFile] = useState(null);
   const [mediaForm, setMediaForm] = useState({ category: 'exterior', title: '', caption: '', file: null });
   const [brochureFile, setBrochureFile] = useState(null);
-  const [projectVideoFile, setProjectVideoFile] = useState(null);
   const [existingBunnyVideoId, setExistingBunnyVideoId] = useState('');
-  const [videoProgress, setVideoProgress] = useState(0);
   const [videoBusy, setVideoBusy] = useState(false);
   const [progressForm, setProgressForm] = useState({
     milestone_title: '', update_date: new Date().toISOString().slice(0, 10), phase_badge: 'Superstructure', description: '', files: [],
@@ -308,14 +306,10 @@ export default function AdminDashboardPage() {
             </select>
             <section className="bg-charcoal border border-gold/25 p-7 space-y-4">
               <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-                <div><h3 className="font-serif text-3xl text-champagne">Project Promotional Video</h3><p className="text-sm text-muted mt-2">Uploads directly to Bunny Stream with resumable transfer. Maximum file size: 5 GB.</p></div>
-                {(selectedProjectVideo?.video || selectedProjectVideo?.pending) && <button type="button" disabled={videoBusy} onClick={async () => { try { await api.deleteProjectVideo(selectedProjectId); clearProjectVideoUpload(selectedProjectId); notify('success', 'Project video and any unfinished upload were removed.'); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } }} className="text-xs text-red-300 underline disabled:opacity-50">Remove video / clear unfinished upload</button>}
+                <div><h3 className="font-serif text-3xl text-champagne">Project Promotional Video</h3><p className="text-sm text-muted mt-2">Paste the Bunny Stream Video ID after uploading the video in Bunny.</p></div>
+                {(selectedProjectVideo?.video || selectedProjectVideo?.pending) && <button type="button" disabled={videoBusy} onClick={async () => { try { await api.deleteProjectVideo(selectedProjectId); notify('success', 'Project video removed.'); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } }} className="text-xs text-red-300 underline disabled:opacity-50">Remove project video</button>}
               </div>
-              {selectedProjectVideo?.video ? <div className="border border-white/10 p-4 text-sm text-ivory/80">Current video: <span className="text-champagne">{selectedProjectVideo.video.title}</span><span className="ml-3 text-xs text-gold">Uploaded · may take a few minutes to finish encoding</span></div> : selectedProjectVideo?.pending ? <div className="border border-amber-500/30 p-4 text-sm text-ivory/80">Unfinished upload: <span className="text-champagne">{selectedProjectVideo.pending.title}</span><span className="block text-xs text-muted mt-1">Select the same file in this browser to resume, or clear this upload and start again.</span></div> : <p className="text-xs text-muted">No promotional video is set for this project.</p>}
-              <input type="text" aria-label="Video title" placeholder="Video title (for example, XLNC Astro Project Film)" value={projectVideoFile?.title || ''} onChange={(e) => setProjectVideoFile((current) => current ? { ...current, title: e.target.value } : { file: null, title: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
-              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(e) => setProjectVideoFile((current) => ({ file: e.target.files?.[0] || null, title: current?.title || '' }))} className="w-full text-xs text-muted" />
-              {videoBusy && <div className="space-y-2" aria-live="polite"><div className="flex justify-between text-xs text-champagne"><span>Uploading video directly to Bunny Stream</span><span>{videoProgress}%</span></div><div className="h-2 bg-obsidian"><div className="h-2 bg-gold transition-all" style={{ width: `${videoProgress}%` }} /></div><p className="text-xs text-muted">Keep this tab open until the transfer finishes. If the connection drops, select the same file again to resume.</p></div>}
-              <button type="button" disabled={videoBusy || !projectVideoFile?.file || !selectedProjectId} onClick={async () => { setVideoBusy(true); setVideoProgress(0); try { await uploadProjectVideo({ projectId: selectedProjectId, file: projectVideoFile.file, title: projectVideoFile.title?.trim() || projectVideoFile.file.name, onProgress: setVideoProgress }); notify('success', 'Video uploaded. Bunny is preparing it for playback.'); setProjectVideoFile(null); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } finally { setVideoBusy(false); } }} className="w-full md:w-auto bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{videoBusy ? 'Uploading…' : 'Upload Project Video'}</button>
+              {selectedProjectVideo?.video ? <div className="border border-white/10 p-4 text-sm text-ivory/80">Current video: <span className="text-champagne">{selectedProjectVideo.video.title}</span><span className="ml-3 text-xs text-gold">Connected from Bunny Stream</span></div> : selectedProjectVideo?.pending ? <div className="border border-amber-500/30 p-4 text-sm text-ivory/80">An old unfinished upload is saved for this project. Remove it before connecting the hosted video.</div> : <p className="text-xs text-muted">No promotional video is set for this project.</p>}
               <div className="border border-white/10 p-4 space-y-3">
                 <div>
                   <h4 className="text-lg text-champagne">Connect an Existing Bunny Video</h4>
