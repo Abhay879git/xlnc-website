@@ -1,5 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone, MessageCircle } from 'lucide-react';
 import XLNCLogo from './XLNCLogo';
 import useSiteSettings from '../hooks/useSiteSettings';
@@ -10,7 +9,7 @@ export default function Footer() {
     <footer className="bg-[#050506] border-t border-gold/20 pt-20 pb-10">
       <div className="max-w-7xl mx-auto px-5 md:px-10">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-12 pb-14 border-b border-white/10">
-          <div className="md:col-span-5 space-y-5">
+          <div className="md:col-span-6 space-y-5">
             <XLNCLogo />
             <p className="text-sm text-muted leading-relaxed max-w-md">
               XLNC Prime Developers crafts residential and commercial landmarks in Mumbai, anchored
@@ -20,16 +19,7 @@ export default function Footer() {
               XLNC Astro details sourced from official brochure · Unconfirmed entries marked as Demo
             </p>
           </div>
-          <div className="md:col-span-3 space-y-4">
-            <h4 className="text-xs uppercase tracking-[0.24em] text-gold font-sans">Developments</h4>
-            <ul className="space-y-3 text-sm text-ivory/75">
-              <li><Link to="/projects/xlnc-astro" className="hover:text-champagne">XLNC Astro — Girgaon</Link></li>
-              <li><Link to="/projects/xlnc-chambers" className="hover:text-champagne">XLNC Chambers — Upcoming</Link></li>
-              <li><Link to="/construction-progress" className="hover:text-champagne">Construction Progress</Link></li>
-              <li><Link to="/admin" className="hover:text-champagne">Admin Dashboard</Link></li>
-            </ul>
-          </div>
-          <div className="md:col-span-4 space-y-4">
+          <div className="md:col-span-6 space-y-4">
             <h4 className="text-xs uppercase tracking-[0.24em] text-gold font-sans">Developer Desk</h4>
             <div className="space-y-3 text-sm text-ivory/80">
               <div className="flex items-start gap-3">

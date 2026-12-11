@@ -30,6 +30,7 @@ export default function AdminDashboardPage() {
   const [editingProgressId, setEditingProgressId] = useState(null);
   const [projectForm, setProjectForm] = useState({
     name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false,
+    tower_summary: '{}', floor_plans_data: '[]', specifications: '[]', location_highlights: '[]',
   });
   const [heroFile, setHeroFile] = useState(null);
   const [mediaForm, setMediaForm] = useState({ category: 'exterior', title: '', caption: '', file: null });
@@ -130,13 +131,17 @@ export default function AdminDashboardPage() {
       fd.append('tagline', projectForm.tagline);
       fd.append('overview', projectForm.overview);
       fd.append('amenities', JSON.stringify(projectForm.amenitiesText.split('\n').map((s) => s.trim()).filter(Boolean)));
+      fd.append('tower_summary', projectForm.tower_summary);
+      fd.append('floor_plans_data', projectForm.floor_plans_data);
+      fd.append('specifications', projectForm.specifications);
+      fd.append('location_highlights', projectForm.location_highlights);
       fd.append('hero_image', projectForm.hero_image);
       fd.append('is_demo', String(projectForm.is_demo));
       if (heroFile) fd.append('hero_image_file', heroFile);
       if (editingId) { await api.updateProject(editingId, fd); notify('success', 'Development updated.'); }
       else { await api.createProject(fd); notify('success', 'Development created.'); }
       setEditingId(null);
-      setProjectForm({ name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false });
+      setProjectForm({ name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false, tower_summary: '{}', floor_plans_data: '[]', specifications: '[]', location_highlights: '[]' });
       setHeroFile(null);
       await loadDashboardData();
     } catch (err) { notify('error', err.message); } finally { setBusy(false); }
@@ -258,6 +263,26 @@ export default function AdminDashboardPage() {
               <input type="text" placeholder="Tagline" value={projectForm.tagline} onChange={(e) => setProjectForm({ ...projectForm, tagline: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
               <textarea rows={3} placeholder="Overview" value={projectForm.overview} onChange={(e) => setProjectForm({ ...projectForm, overview: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
               <textarea rows={3} placeholder="Amenities (one per line)" value={projectForm.amenitiesText} onChange={(e) => setProjectForm({ ...projectForm, amenitiesText: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <section className="space-y-3 border-t border-white/10 pt-5">
+                <div><h3 className="font-serif text-2xl text-champagne">Quick Facts</h3><p className="text-xs text-muted mt-1">These appear in the strip under the project banner: structure, commercial podium, parking, and configurations.</p></div>
+                <textarea aria-label="Quick facts data" rows={6} value={projectForm.tower_summary} onChange={(e) => setProjectForm({ ...projectForm, tower_summary: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-xs font-mono text-ivory" />
+                <p className="text-[11px] text-muted">Edit the values in JSON format, for example: {'{ "elevation": "Ground + 23 storeys", "commercial": "G + 2 retail", "parking": "40 automated bays", "configurations": "2 BHK and 2.5 BHK" }'}</p>
+              </section>
+              <section className="space-y-3 border-t border-white/10 pt-5">
+                <div><h3 className="font-serif text-2xl text-champagne">Floor Plans &amp; Room Dimensions</h3><p className="text-xs text-muted mt-1">Controls the Spatial Schedules cards, including each plan, carpet area, rooms, dimensions, and area.</p></div>
+                <textarea aria-label="Floor plans and room dimensions data" rows={12} value={projectForm.floor_plans_data} onChange={(e) => setProjectForm({ ...projectForm, floor_plans_data: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-xs font-mono text-ivory" />
+                <p className="text-[11px] text-muted">Use a JSON list. Each item has name, carpetArea, and rooms; each room has label, dimensions, and area. Enter [] to hide this section.</p>
+              </section>
+              <section className="space-y-3 border-t border-white/10 pt-5">
+                <div><h3 className="font-serif text-2xl text-champagne">Material &amp; Engineering Specifications</h3><p className="text-xs text-muted mt-1">Controls the cards under Interior &amp; Engineering Specifications.</p></div>
+                <textarea aria-label="Material and engineering specifications data" rows={12} value={projectForm.specifications} onChange={(e) => setProjectForm({ ...projectForm, specifications: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-xs font-mono text-ivory" />
+                <p className="text-[11px] text-muted">Use a JSON list. Each item has category and items (a list of specification lines). Enter [] to hide this section.</p>
+              </section>
+              <section className="space-y-3 border-t border-white/10 pt-5">
+                <div><h3 className="font-serif text-2xl text-champagne">Nearby Places &amp; Travel Times</h3><p className="text-xs text-muted mt-1">Controls the Location &amp; Landmarks cards.</p></div>
+                <textarea aria-label="Nearby places and travel times data" rows={10} value={projectForm.location_highlights} onChange={(e) => setProjectForm({ ...projectForm, location_highlights: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-xs font-mono text-ivory" />
+                <p className="text-[11px] text-muted">Use a JSON list with label and detail for each item, such as {'[{ "label": "Railway Station", "detail": "10 mins" }]'}.</p>
+              </section>
               <input type="file" accept="image/*" onChange={(e) => setHeroFile(e.target.files?.[0] || null)} className="w-full text-xs text-muted" />
               <button type="submit" disabled={busy} className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5 flex items-center justify-center gap-2"><Plus className="w-4 h-4" />{editingId ? 'Save Changes' : 'Create Project'}</button>
             </form>
@@ -266,7 +291,7 @@ export default function AdminDashboardPage() {
                 <div key={p.id} className="bg-charcoal border border-white/10 p-5 flex items-center justify-between gap-4">
                   <div><h3 className="font-serif text-2xl text-ivory">{p.name}</h3><p className="text-xs text-gold">{p.location}</p></div>
                   <div className="flex gap-2">
-                    <button onClick={() => { setEditingId(p.id); setProjectForm({ name: p.name, location: p.location, status: p.status, tagline: p.tagline, overview: p.overview, amenitiesText: (p.amenities || []).join('\n'), hero_image: p.hero_image || '', is_demo: Boolean(p.is_demo) }); }} className="text-xs border border-gold/40 text-champagne px-4 py-2">Edit</button>
+                    <button onClick={() => { setEditingId(p.id); setProjectForm({ name: p.name, location: p.location, status: p.status, tagline: p.tagline, overview: p.overview, amenitiesText: (p.amenities || []).join('\n'), hero_image: p.hero_image || '', is_demo: Boolean(p.is_demo), tower_summary: JSON.stringify(p.tower_summary || {}, null, 2), floor_plans_data: JSON.stringify(p.floor_plans_data || [], null, 2), specifications: JSON.stringify(p.specifications || [], null, 2), location_highlights: JSON.stringify(p.location_highlights || [], null, 2) }); }} className="text-xs border border-gold/40 text-champagne px-4 py-2">Edit</button>
                     <button onClick={async () => { await api.deleteProject(p.id); loadDashboardData(); }} className="p-2 border border-red-500/40 text-red-300"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 </div>

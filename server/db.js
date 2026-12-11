@@ -35,7 +35,7 @@ const DEFAULT_HOME_CONTENT = {
 
 function ensureSiteSettings(data) {
   data.site_settings = {
-    home_hero_image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=2000&q=85',
+    home_hero_image: '',
     ...(data.site_settings || {}),
     home_content: { ...DEFAULT_HOME_CONTENT, ...(data.site_settings?.home_content || {}) },
   };
@@ -330,7 +330,7 @@ function createSeedData() {
     ],
     enquiries: [],
     site_settings: {
-      home_hero_image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=2000&q=85',
+      home_hero_image: '',
       home_content: { ...DEFAULT_HOME_CONTENT },
     },
   };

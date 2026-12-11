@@ -9,7 +9,7 @@ import EnquiryForm from '../components/EnquiryForm';
 export default function HomePage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [heroImage, setHeroImage] = useState('https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=2000&q=85');
+  const [heroImage, setHeroImage] = useState('');
   const [homeContent, setHomeContent] = useState({
     hero_eyebrow: 'XLNC Prime Developers · Mumbai, India',
     hero_title: 'Architecture Crafted for Enduring Distinction.',
