@@ -1,5 +1,5 @@
 {
-  "nextId": 100,
+  "nextId": 104,
   "admins": [
     {
       "id": 1,
@@ -222,7 +222,7 @@
         }
       ],
       "hero_image": "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80",
-      "brochure_url": "",
+      "brochure_url": "https://xlnc-prime-media.b-cdn.net/projects/xlnc-astro/brochures/dbc4867e-e001-44a8-8508-6907543a0d82.pdf",
       "is_demo": false,
       "display_order": 1
     },
@@ -376,5 +376,26 @@
       "is_demo": true
     }
   ],
-  "enquiries": []
+  "enquiries": [],
+  "site_settings": {
+    "home_hero_image": "https://xlnc-prime-media.b-cdn.net/site/home/3a7a3f4b-7313-4b71-bb0f-1317f12c9252.jpg",
+    "home_content": {
+      "hero_eyebrow": "XLNC Prime Developers · Mumbai, India",
+      "hero_title": "Architecture Crafted for Enduring Distinction.",
+      "hero_description": "From South Mumbai's historic Girgaon precinct to next-generation executive spaces, XLNC Prime Developers unites structural discipline, refined residences, and modern engineering.",
+      "hero_primary_label": "Explore XLNC Astro",
+      "hero_secondary_label": "View All Developments",
+      "company_eyebrow": "About XLNC Prime Developers",
+      "company_title": "Thoughtful Places. Lasting Value.",
+      "company_description": "XLNC Prime Developers is a Mumbai real estate company focused on shaping thoughtful places to live and work, with careful planning, considered design, and lasting value for the communities they serve.",
+      "portfolio_eyebrow": "Curated Portfolio",
+      "portfolio_title": "Featured Developments",
+      "portfolio_link_label": "Complete Portfolio",
+      "contact_eyebrow": "Private Consultation",
+      "contact_title": "Connect with XLNC Prime Developers",
+      "contact_description": "Request official floor plans, schedule a site briefing at Khadilkar Road, Girgaon, or register priority interest for XLNC Chambers.",
+      "contact_email": "Xlncprimedevlop@gmail.com",
+      "contact_location": "Khadilkar Road & Navakal Path, Girgaon, Mumbai"
+    }
+  }
 }

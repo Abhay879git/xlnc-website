@@ -14,22 +14,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsRoot = process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsRoot)) fs.mkdirSync(uploadsRoot, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsRoot),
-  filename: (_req, file, cb) => {
-    const extensions = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf', 'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov' };
-    cb(null, `${randomUUID()}${extensions[file.mimetype] || ''}`);
-  },
-});
+
+const storage = multer.memoryStorage();
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const videoTypes = ['video/mp4', 'video/webm', 'video/quicktime'];
+
 function createUpload(allowedTypes, fileSize = 15 * 1024 * 1024) {
-  return multer({ storage, limits: { fileSize, files: 12, fields: 30, parts: 45 }, fileFilter: (_req, file, cb) => {
-    if (allowedTypes.includes(file.mimetype)) cb(null, true);
-    else { const error = new Error('Unsupported file type.'); error.status = 400; cb(error); }
-  } });
+  return multer({
+    storage,
+    limits: { fileSize, files: 12, fields: 30, parts: 45 },
+    fileFilter: (_req, file, cb) => {
+      if (allowedTypes.includes(file.mimetype)) cb(null, true);
+      else {
+        const error = new Error('Unsupported file type.');
+        error.status = 400;
+        cb(error);
+      }
+    },
+  });
 }
+
 const imageUpload = createUpload(imageTypes, 15 * 1024 * 1024);
 const brochureUpload = createUpload(['application/pdf'], 20 * 1024 * 1024);
 const progressUpload = createUpload([...imageTypes, ...videoTypes], 100 * 1024 * 1024);
@@ -39,32 +44,125 @@ function hasValidSignature(buffer, mime) {
   if (mime === 'image/png') return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
   if (mime === 'image/webp') return buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
   if (mime === 'application/pdf') return buffer.toString('ascii', 0, 5) === '%PDF-';
-  if (videoTypes.includes(mime)) return mime === 'video/webm' ? buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3 : buffer.toString('ascii', 4, 8) === 'ftyp';
+  if (videoTypes.includes(mime)) {
+    return mime === 'video/webm'
+      ? buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3
+      : buffer.toString('ascii', 4, 8) === 'ftyp';
+  }
   return false;
 }
 
 function verifyUpload(req, res, next) {
   const files = [...(req.file ? [req.file] : []), ...(req.files || [])];
-  try {
-    for (const file of files) {
-      const header = Buffer.alloc(16);
-      const fd = fs.openSync(file.path, 'r');
-      const bytesRead = fs.readSync(fd, header, 0, header.length, 0);
-      fs.closeSync(fd);
-      if (!hasValidSignature(header.subarray(0, bytesRead), file.mimetype)) throw new Error('File content does not match its declared type.');
+
+  for (const file of files) {
+    if (!file.buffer || !hasValidSignature(file.buffer, file.mimetype)) {
+      return res.status(400).json({
+        error: 'File content does not match its declared type.',
+      });
     }
-    next();
-  } catch (error) {
-    for (const file of files) fs.promises.unlink(file.path).catch(() => {});
-    res.status(400).json({ error: error.message || 'Could not validate uploaded file.' });
+  }
+
+  next();
+}
+
+async function uploadToBunny(file, folder) {
+  const zone = process.env.BUNNY_STORAGE_ZONE;
+  const password = process.env.BUNNY_STORAGE_PASSWORD;
+  const region = process.env.BUNNY_STORAGE_REGION;
+  const cdnUrl = process.env.BUNNY_CDN_URL?.replace(/\/+$/, '');
+
+  if (!zone || !password || !region || !cdnUrl) {
+    throw new Error('Bunny Storage environment configuration is incomplete.');
+  }
+
+  const extensions = {
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'application/pdf': '.pdf',
+    'video/mp4': '.mp4',
+    'video/webm': '.webm',
+    'video/quicktime': '.mov',
+  };
+
+  const filename = `${randomUUID()}${extensions[file.mimetype]}`;
+  const storagePath = `${folder}/${filename}`;
+  const encodedPath = storagePath.split('/').map(encodeURIComponent).join('/');
+  const endpoint = `https://${region}.storage.bunnycdn.com/${encodeURIComponent(zone)}/${encodedPath}`;
+
+  const response = await fetch(endpoint, {
+    method: 'PUT',
+    headers: {
+      AccessKey: password,
+      'Content-Type': file.mimetype,
+    },
+    body: file.buffer,
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    console.error('Bunny Storage upload failed:', response.status, detail);
+    throw new Error('Could not upload file to Bunny Storage.');
+  }
+
+  return {
+    url: `${cdnUrl}/${encodedPath}`,
+    storage_path: storagePath,
+  };
+}
+
+async function removeUpload(url) {
+  if (!url || typeof url !== 'string') return;
+
+  // Legacy files remain on the Render disk until they are explicitly removed.
+  if (url.startsWith('/uploads/')) {
+    const filename = path.basename(url);
+    if (!filename || filename === '.' || filename === '..') return;
+    const filePath = path.join(uploadsRoot, filename);
+    if (path.dirname(filePath) !== uploadsRoot) return;
+    try {
+      await fs.promises.unlink(filePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    return;
+  }
+
+  // Only delete objects belonging to this configured Bunny Pull Zone.
+  const cdnUrl = process.env.BUNNY_CDN_URL?.replace(/\/+$/, '');
+  if (!cdnUrl) throw new Error('Bunny CDN configuration is missing.');
+
+  const base = new URL(cdnUrl);
+  const asset = new URL(url);
+  const basePath = base.pathname.replace(/\/+$/, '');
+  if (asset.origin !== base.origin || !asset.pathname.startsWith(`${basePath}/`)) return;
+
+  const encodedObjectPath = asset.pathname.slice(basePath.length + 1);
+  const objectPath = encodedObjectPath.split('/').map(decodeURIComponent).join('/');
+  if (!objectPath || objectPath.split('/').some((part) => part === '.' || part === '..')) return;
+
+  const zone = process.env.BUNNY_STORAGE_ZONE;
+  const password = process.env.BUNNY_STORAGE_PASSWORD;
+  const region = process.env.BUNNY_STORAGE_REGION;
+  if (!zone || !password || !region) {
+    throw new Error('Bunny Storage environment configuration is incomplete.');
+  }
+
+  const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+  const endpoint = `https://${region}.storage.bunnycdn.com/${encodeURIComponent(zone)}/${encodedPath}`;
+  const response = await fetch(endpoint, {
+    method: 'DELETE',
+    headers: { AccessKey: password },
+  });
+
+  if (!response.ok && response.status !== 404) {
+    const detail = await response.text().catch(() => '');
+    console.error('Bunny Storage deletion failed:', response.status, detail);
+    throw new Error('Could not delete file from Bunny Storage.');
   }
 }
 
-function removeUpload(url) {
-  if (!url?.startsWith('/uploads/')) return;
-  const filePath = path.join(uploadsRoot, path.basename(url));
-  if (path.dirname(filePath) === uploadsRoot) fs.promises.unlink(filePath).catch(() => {});
-}
 
 function slugify(str) {
   return str.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -295,18 +393,22 @@ router.put('/admin/home-settings/content', requireAdmin, async (req, res) => {
 
 router.post('/admin/home-settings/hero', requireAdmin, imageUpload.single('hero_image'), verifyUpload, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Choose a homepage image to upload.' });
+
   const db = readDb();
   const previousImage = db.site_settings?.home_hero_image;
-  const imageUrl = `/uploads/${req.file.filename}`;
-  db.site_settings = { ...db.site_settings, home_hero_image: imageUrl };
+
   try {
+    const uploaded = await uploadToBunny(req.file, 'site/home');
+    const imageUrl = uploaded.url;
+
+    db.site_settings = { ...db.site_settings, home_hero_image: imageUrl };
     await writeDb(db);
+
+    await removeUpload(previousImage);
+    res.json({ home_hero_image: imageUrl });
   } catch (error) {
-    fs.promises.unlink(req.file.path).catch(() => {});
     throw error;
   }
-  removeUpload(previousImage);
-  res.json({ home_hero_image: imageUrl });
 });
 
 router.get('/projects/:slug', (req, res) => {
@@ -403,8 +505,10 @@ router.get('/admin/verify', requireAdmin, (req, res) => {
   res.json({ valid: true, admin: req.admin });
 });
 
+
 router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file'), verifyUpload, async (req, res) => {
   const { name, location, status, tagline, overview, amenities, hero_image, is_demo } = req.body;
+
   if (!name?.trim() || !location?.trim()) {
     return res.status(400).json({ error: 'Project name and location are required.' });
   }
@@ -420,6 +524,10 @@ router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file
   const parsedSections = parseProjectSections(req.body);
   if (parsedSections.error) return res.status(400).json({ error: parsedSections.error });
 
+  const uploaded = req.file
+    ? await uploadToBunny(req.file, `projects/${slug}/hero`)
+    : null;
+
   const created = {
     id: nextId(db),
     slug,
@@ -433,7 +541,7 @@ router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file
     specifications: parsedSections.sections.specifications,
     floor_plans_data: parsedSections.sections.floor_plans_data,
     location_highlights: parsedSections.sections.location_highlights,
-    hero_image: req.file ? `/uploads/${req.file.filename}` : hero_image || '',
+    hero_image: uploaded ? uploaded.url : hero_image || '',
     brochure_url: '',
     is_demo: is_demo === 'true' || is_demo === true,
     display_order: db.projects.length + 1,
@@ -444,6 +552,7 @@ router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file
   res.status(201).json(created);
 });
 
+
 router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_file'), verifyUpload, async (req, res) => {
   const db = readDb();
   const idx = db.projects.findIndex((p) => String(p.id) === String(req.params.id));
@@ -453,6 +562,10 @@ router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_f
   const { name, location, status, tagline, overview, amenities, hero_image, is_demo } = req.body;
   const parsedSections = parseProjectSections(req.body, existing);
   if (parsedSections.error) return res.status(400).json({ error: parsedSections.error });
+
+  const uploaded = req.file
+    ? await uploadToBunny(req.file, `projects/${existing.slug}/hero`)
+    : null;
 
   db.projects[idx] = {
     ...existing,
@@ -468,8 +581,8 @@ router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_f
           : amenities
         : existing.amenities,
     ...parsedSections.sections,
-    hero_image: req.file
-      ? `/uploads/${req.file.filename}`
+    hero_image: uploaded
+      ? uploaded.url
       : hero_image !== undefined
       ? hero_image
       : existing.hero_image,
@@ -477,16 +590,28 @@ router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_f
   };
 
   await writeDb(db);
+
+  if (uploaded && existing.hero_image !== uploaded.url) {
+    await removeUpload(existing.hero_image);
+  }
+
   res.json(db.projects[idx]);
 });
+
 
 router.delete('/admin/projects/:id', requireAdmin, async (req, res) => {
   const db = readDb();
   const pid = Number(req.params.id);
   if (!db.projects.some((p) => p.id === pid)) return res.status(404).json({ error: 'Project not found.' });
-  db.project_media.filter((m) => m.project_id === pid).forEach((m) => removeUpload(m.file_url));
-  db.construction_updates.filter((u) => u.project_id === pid).forEach((u) => (u.media_items || []).forEach((m) => removeUpload(m.url)));
   const project = db.projects.find((p) => p.id === pid);
+  await Promise.all([
+    removeUpload(project.hero_image),
+    removeUpload(project.brochure_url),
+    ...db.project_media.filter((m) => m.project_id === pid).map((m) => removeUpload(m.file_url)),
+    ...db.construction_updates
+      .filter((u) => u.project_id === pid)
+      .flatMap((u) => (u.media_items || []).map((m) => removeUpload(m.url))),
+  ]);
   const videoIds = [...new Set([project.hero_video?.video_id, project.hero_video_pending?.video_id].filter(Boolean))];
   if (videoIds.length) {
     try {
@@ -502,7 +627,6 @@ router.delete('/admin/projects/:id', requireAdmin, async (req, res) => {
       if (error.status !== 404) return res.status(error.status || 502).json({ error: 'Could not remove the project video from video hosting.' });
     }
   }
-  removeUpload(project.brochure_url);
   db.projects = db.projects.filter((p) => p.id !== pid);
   db.project_media = db.project_media.filter((m) => m.project_id !== pid);
   db.construction_updates = db.construction_updates.filter((u) => u.project_id !== pid);
@@ -578,10 +702,13 @@ router.delete('/admin/projects/:id/video', requireAdmin, async (req, res) => {
   }
 });
 
+
 router.post('/admin/projects/:id/media', requireAdmin, imageUpload.single('file'), verifyUpload, async (req, res) => {
   const db = readDb();
   const pid = Number(req.params.id);
-  if (!db.projects.some((p) => p.id === pid)) return res.status(404).json({ error: 'Project not found.' });
+  const project = db.projects.find((p) => p.id === pid);
+
+  if (!project) return res.status(404).json({ error: 'Project not found.' });
   if (!req.file) return res.status(400).json({ error: 'Media file is required.' });
 
   const { category, title, caption } = req.body;
@@ -589,23 +716,28 @@ router.post('/admin/projects/:id/media', requireAdmin, imageUpload.single('file'
     return res.status(400).json({ error: 'Invalid media category.' });
   }
 
+  const uploaded = await uploadToBunny(req.file, `projects/${project.slug}/gallery`);
+
   const item = {
     id: nextId(db),
     project_id: pid,
     category,
     title: title?.trim() || req.file.originalname,
     caption: caption?.trim() || '',
-    file_url: `/uploads/${req.file.filename}`,
+    file_url: uploaded.url,
     is_demo: false,
   };
+
   db.project_media.push(item);
   await writeDb(db);
   res.status(201).json(item);
 });
 
+
 router.delete('/admin/media/:mediaId', requireAdmin, async (req, res) => {
   const db = readDb();
-  db.project_media.filter((m) => String(m.id) === String(req.params.mediaId)).forEach((m) => removeUpload(m.file_url));
+  const itemsToDelete = db.project_media.filter((m) => String(m.id) === String(req.params.mediaId));
+  await Promise.all(itemsToDelete.map((m) => removeUpload(m.file_url)));
   db.project_media = db.project_media.filter((m) => String(m.id) !== String(req.params.mediaId));
   await writeDb(db);
   res.json({ deleted: true });
@@ -617,16 +749,21 @@ router.post('/admin/projects/:id/brochure', requireAdmin, brochureUpload.single(
   if (!project) return res.status(404).json({ error: 'Project not found.' });
   if (!req.file) return res.status(400).json({ error: 'PDF brochure file is required.' });
 
-  removeUpload(project.brochure_url);
-  project.brochure_url = `/uploads/${req.file.filename}`;
+  const uploaded = await uploadToBunny(req.file, `projects/${project.slug}/brochures`);
+  const previousBrochure = project.brochure_url;
+  project.brochure_url = uploaded.url;
   await writeDb(db);
+  await removeUpload(previousBrochure);
   res.json({ brochure_url: project.brochure_url });
 });
 
 router.delete('/admin/projects/:id/brochure', requireAdmin, async (req, res) => {
   const db = readDb();
   const project = db.projects.find((p) => String(p.id) === String(req.params.id));
-  if (project) { removeUpload(project.brochure_url); project.brochure_url = ''; }
+  if (project) {
+    await removeUpload(project.brochure_url);
+    project.brochure_url = '';
+  }
   await writeDb(db);
   res.json({ removed: true });
 });
@@ -641,10 +778,14 @@ router.post('/admin/projects/:id/progress', requireAdmin, progressUpload.array('
     return res.status(400).json({ error: 'Milestone title, date, and description are required.' });
   }
 
-  const media_items = (req.files || []).map((f) => ({
-    type: f.mimetype.startsWith('video/') ? 'video' : 'image',
-    url: `/uploads/${f.filename}`,
-    caption: f.originalname,
+  const project = db.projects.find((p) => p.id === pid);
+  const uploadedFiles = await Promise.all(
+    (req.files || []).map((file) => uploadToBunny(file, `projects/${project.slug}/progress`))
+  );
+  const media_items = (req.files || []).map((file, index) => ({
+    type: file.mimetype.startsWith('video/') ? 'video' : 'image',
+    url: uploadedFiles[index].url,
+    caption: file.originalname,
   }));
 
   const created = {
@@ -664,7 +805,8 @@ router.post('/admin/projects/:id/progress', requireAdmin, progressUpload.array('
 
 router.delete('/admin/progress/:updateId', requireAdmin, async (req, res) => {
   const db = readDb();
-  db.construction_updates.filter((u) => String(u.id) === String(req.params.updateId)).forEach((u) => (u.media_items || []).forEach((m) => removeUpload(m.url)));
+  const updatesToDelete = db.construction_updates.filter((u) => String(u.id) === String(req.params.updateId));
+  await Promise.all(updatesToDelete.flatMap((u) => (u.media_items || []).map((m) => removeUpload(m.url))));
   db.construction_updates = db.construction_updates.filter(
     (u) => String(u.id) !== String(req.params.updateId)
   );
