@@ -15,9 +15,6 @@ export default function Footer() {
               XLNC Prime Developers crafts residential and commercial landmarks in Mumbai, anchored
               by structural precision, thoughtful spatial planning, and enduring value.
             </p>
-            <p className="text-[11px] uppercase tracking-[0.16em] text-gold/80 border border-gold/25 inline-block px-3 py-1.5">
-              XLNC Astro details sourced from official brochure · Unconfirmed entries marked as Demo
-            </p>
           </div>
           <div className="md:col-span-6 space-y-4">
             <h4 className="text-xs uppercase tracking-[0.24em] text-gold font-sans">Developer Desk</h4>
