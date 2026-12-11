@@ -16,6 +16,13 @@ export default function AdminDashboardPage() {
   const [selectedProjectVideo, setSelectedProjectVideo] = useState(null);
   const [enquiries, setEnquiries] = useState([]);
   const [updates, setUpdates] = useState([]);
+  const [homeHeroImage, setHomeHeroImage] = useState('');
+  const [homeHeroFile, setHomeHeroFile] = useState(null);
+  const [homeContent, setHomeContent] = useState({
+    hero_eyebrow: '', hero_title: '', hero_description: '', hero_primary_label: '', hero_secondary_label: '',
+    company_eyebrow: '', company_title: '', company_description: '', portfolio_eyebrow: '', portfolio_title: '', portfolio_link_label: '',
+    contact_eyebrow: '', contact_title: '', contact_description: '', contact_email: '', contact_location: '',
+  });
   const [toast, setToast] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
 
@@ -57,6 +64,13 @@ export default function AdminDashboardPage() {
   useEffect(() => { if (admin) loadDashboardData(); }, [admin]);
 
   useEffect(() => {
+    if (admin) api.getHomeSettings().then((settings) => {
+      setHomeHeroImage(settings.home_hero_image || '');
+      setHomeContent((current) => ({ ...current, ...(settings.home_content || {}) }));
+    }).catch((err) => notify('error', err.message));
+  }, [admin]);
+
+  useEffect(() => {
     if (!admin || !selectedProjectId) return;
     const found = projects.find((p) => String(p.id) === String(selectedProjectId));
     if (found) api.getProjectBySlug(found.slug).then(setSelectedProjectDetail).catch(() => {});
@@ -79,6 +93,30 @@ export default function AdminDashboardPage() {
       setAuthToken(res.token);
       setAdmin(res.admin);
     } catch (err) { setLoginError(err.message); } finally { setLoginLoading(false); }
+  };
+
+  const handleSaveHomeHero = async (e) => {
+    e.preventDefault();
+    if (!homeHeroFile) return notify('error', 'Choose a homepage image first.');
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('hero_image', homeHeroFile);
+      const settings = await api.uploadHomeHero(fd);
+      setHomeHeroImage(settings.home_hero_image);
+      setHomeHeroFile(null);
+      notify('success', 'Homepage background image updated.');
+    } catch (err) { notify('error', err.message); } finally { setBusy(false); }
+  };
+
+  const handleSaveHomeContent = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const result = await api.saveHomeContent(homeContent);
+      setHomeContent(result.home_content);
+      notify('success', 'Homepage text saved and published.');
+    } catch (err) { notify('error', err.message); } finally { setBusy(false); }
   };
 
   const handleSaveProject = async (e) => {
@@ -154,6 +192,7 @@ export default function AdminDashboardPage() {
 
         <div className="flex flex-wrap gap-2">
           {[
+            { key: 'homepage', label: 'Homepage', icon: ImageIcon },
             { key: 'projects', label: 'Projects', icon: Building2 },
             { key: 'media', label: 'Photos & Brochures', icon: ImageIcon },
             { key: 'progress', label: 'Construction & Videos', icon: HardHat },
@@ -167,6 +206,47 @@ export default function AdminDashboardPage() {
             );
           })}
         </div>
+
+        {activeTab === 'homepage' && (
+          <div className="max-w-5xl space-y-8">
+            <form onSubmit={handleSaveHomeHero} className="bg-charcoal border border-gold/25 p-7 space-y-5">
+              <div>
+                <h2 className="font-serif text-3xl text-champagne">Homepage Hero Image</h2>
+                <p className="text-sm text-muted mt-2">Upload the large background image shown at the top of the homepage. Use a wide JPG, PNG, or WebP image (up to 15 MB).</p>
+              </div>
+              {homeHeroImage && <img src={homeHeroImage} alt="Current homepage hero" className="w-full h-64 object-cover border border-white/10" />}
+              <input type="file" accept="image/jpeg,image/png,image/webp" required onChange={(e) => setHomeHeroFile(e.target.files?.[0] || null)} className="w-full text-xs text-muted" />
+              {homeHeroFile && <p className="text-xs text-champagne">Selected: {homeHeroFile.name}</p>}
+              <button type="submit" disabled={busy || !homeHeroFile} className="bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{busy ? 'Saving…' : 'Save Homepage Image'}</button>
+            </form>
+
+            <form onSubmit={handleSaveHomeContent} className="bg-charcoal border border-gold/25 p-7 space-y-7">
+              <div>
+                <h2 className="font-serif text-3xl text-champagne">Homepage Content</h2>
+                <p className="text-sm text-muted mt-2">Edit the text shown on the home page. Changes appear on the live site after you save. Use the Projects tab to change development names, photos, and descriptions.</p>
+              </div>
+              {[
+                { title: 'Top banner', fields: [['hero_eyebrow', 'Small label'], ['hero_title', 'Main heading'], ['hero_description', 'Intro paragraph', true], ['hero_primary_label', 'Main button text'], ['hero_secondary_label', 'Second button text']] },
+                { title: 'Company introduction', fields: [['company_eyebrow', 'Small label'], ['company_title', 'Section heading'], ['company_description', 'Company paragraph', true]] },
+                { title: 'Featured developments', fields: [['portfolio_eyebrow', 'Small label'], ['portfolio_title', 'Section heading'], ['portfolio_link_label', 'Portfolio link text']] },
+                { title: 'Enquiry section', fields: [['contact_eyebrow', 'Small label'], ['contact_title', 'Section heading'], ['contact_description', 'Intro paragraph', true], ['contact_email', 'Contact email'], ['contact_location', 'Office / site location']] },
+              ].map((group) => (
+                <section key={group.title} className="space-y-4 border-t border-white/10 pt-5">
+                  <h3 className="text-xs uppercase tracking-[0.2em] text-gold">{group.title}</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {group.fields.map(([key, label, multiline]) => (
+                      <label key={key} className={`block space-y-2 text-xs text-muted ${multiline ? 'md:col-span-2' : ''}`}>
+                        <span>{label}</span>
+                        {multiline ? <textarea rows={3} maxLength={1200} value={homeContent[key] || ''} onChange={(e) => setHomeContent({ ...homeContent, [key]: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" /> : <input type="text" maxLength={180} value={homeContent[key] || ''} onChange={(e) => setHomeContent({ ...homeContent, [key]: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />}
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              ))}
+              <button type="submit" disabled={busy} className="bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{busy ? 'Saving…' : 'Save Homepage Text'}</button>
+            </form>
+          </div>
+        )}
 
         {activeTab === 'projects' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">

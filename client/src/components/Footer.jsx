@@ -2,8 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone, MessageCircle } from 'lucide-react';
 import XLNCLogo from './XLNCLogo';
+import useSiteSettings from '../hooks/useSiteSettings';
 
 export default function Footer() {
+  const siteSettings = useSiteSettings();
   return (
     <footer className="bg-[#050506] border-t border-gold/20 pt-20 pb-10">
       <div className="max-w-7xl mx-auto px-5 md:px-10">
@@ -32,10 +34,10 @@ export default function Footer() {
             <div className="space-y-3 text-sm text-ivory/80">
               <div className="flex items-start gap-3">
                 <MapPin className="w-4 h-4 text-gold mt-0.5 shrink-0" />
-                <span>Khadilkar Road &amp; Navakal Path, Girgaon, Mumbai</span>
+                <span>{siteSettings.contact_location}</span>
               </div>
-              <a href="mailto:Xlncprimedevlop@gmail.com" className="flex items-center gap-3 hover:text-champagne">
-                <Mail className="w-4 h-4 text-gold shrink-0" /><span>Xlncprimedevlop@gmail.com</span>
+              <a href={`mailto:${siteSettings.contact_email}`} className="flex items-center gap-3 hover:text-champagne">
+                <Mail className="w-4 h-4 text-gold shrink-0" /><span>{siteSettings.contact_email}</span>
               </a>
               <a href="tel:+918928914464" className="flex items-center gap-3 hover:text-champagne">
   <Phone className="w-4 h-4 text-gold shrink-0" />

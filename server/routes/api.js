@@ -107,6 +107,49 @@ router.get('/projects', (_req, res) => {
   res.json(sorted);
 });
 
+router.get('/home-settings', (_req, res) => {
+  const { home_hero_image, home_content } = readDb().site_settings || {};
+  res.json({ home_hero_image: home_hero_image || '', home_content: home_content || {} });
+});
+
+router.put('/admin/home-settings/content', requireAdmin, async (req, res) => {
+  const submitted = req.body?.home_content;
+  if (!submitted || typeof submitted !== 'object' || Array.isArray(submitted)) {
+    return res.status(400).json({ error: 'Homepage content is required.' });
+  }
+
+  const current = readDb();
+  const homeContent = { ...current.site_settings.home_content };
+  const allowedFields = Object.keys(homeContent);
+  for (const key of allowedFields) {
+    const value = submitted[key];
+    if (typeof value !== 'string') return res.status(400).json({ error: `Enter valid text for ${key.replaceAll('_', ' ')}.` });
+    const maxLength = key.endsWith('_description') ? 1200 : 180;
+    if (value.trim().length > maxLength) return res.status(400).json({ error: `${key.replaceAll('_', ' ')} must be ${maxLength} characters or fewer.` });
+    homeContent[key] = value.trim() || homeContent[key];
+  }
+
+  current.site_settings = { ...current.site_settings, home_content: homeContent };
+  await writeDb(current);
+  res.json({ home_content: homeContent });
+});
+
+router.post('/admin/home-settings/hero', requireAdmin, imageUpload.single('hero_image'), verifyUpload, async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Choose a homepage image to upload.' });
+  const db = readDb();
+  const previousImage = db.site_settings?.home_hero_image;
+  const imageUrl = `/uploads/${req.file.filename}`;
+  db.site_settings = { ...db.site_settings, home_hero_image: imageUrl };
+  try {
+    await writeDb(db);
+  } catch (error) {
+    fs.promises.unlink(req.file.path).catch(() => {});
+    throw error;
+  }
+  removeUpload(previousImage);
+  res.json({ home_hero_image: imageUrl });
+});
+
 router.get('/projects/:slug', (req, res) => {
   const db = readDb();
   const project = db.projects.find((p) => p.slug === req.params.slug);

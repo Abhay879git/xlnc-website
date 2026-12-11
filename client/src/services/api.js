@@ -155,6 +155,9 @@ export function clearProjectVideoUpload(projectId) {
 }
 
 export const api = {
+  getHomeSettings: () => request('/home-settings'),
+  uploadHomeHero: (fd) => request('/admin/home-settings/hero', { method: 'POST', body: fd }),
+  saveHomeContent: (home_content) => request('/admin/home-settings/content', { method: 'PUT', body: JSON.stringify({ home_content }) }),
   getProjects: () => request('/projects'),
   getProjectBySlug: (slug) => request(`/projects/${slug}`),
   getConstructionProgress: (projectSlug = 'all') =>
