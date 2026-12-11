@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, LogOut, Plus, Trash2, Upload, Loader2, Building2, Image as ImageIcon, HardHat, Inbox, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
-import { api, getAuthToken, setAuthToken } from '../services/api';
+import { api, clearProjectVideoUpload, downloadAdminBackup, getAuthToken, setAuthToken, uploadProjectVideo } from '../services/api';
 
 export default function AdminDashboardPage() {
   const [admin, setAdmin] = useState(null);
@@ -13,18 +13,23 @@ export default function AdminDashboardPage() {
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedProjectDetail, setSelectedProjectDetail] = useState(null);
+  const [selectedProjectVideo, setSelectedProjectVideo] = useState(null);
   const [enquiries, setEnquiries] = useState([]);
   const [updates, setUpdates] = useState([]);
   const [toast, setToast] = useState({ type: '', text: '' });
   const [busy, setBusy] = useState(false);
 
   const [editingId, setEditingId] = useState(null);
+  const [editingProgressId, setEditingProgressId] = useState(null);
   const [projectForm, setProjectForm] = useState({
     name: '', location: '', status: 'Upcoming Development', tagline: '', overview: '', amenitiesText: '', hero_image: '', is_demo: false,
   });
   const [heroFile, setHeroFile] = useState(null);
   const [mediaForm, setMediaForm] = useState({ category: 'exterior', title: '', caption: '', file: null });
   const [brochureFile, setBrochureFile] = useState(null);
+  const [projectVideoFile, setProjectVideoFile] = useState(null);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [videoBusy, setVideoBusy] = useState(false);
   const [progressForm, setProgressForm] = useState({
     milestone_title: '', update_date: new Date().toISOString().slice(0, 10), phase_badge: 'Superstructure', description: '', files: [],
   });
@@ -56,6 +61,14 @@ export default function AdminDashboardPage() {
     const found = projects.find((p) => String(p.id) === String(selectedProjectId));
     if (found) api.getProjectBySlug(found.slug).then(setSelectedProjectDetail).catch(() => {});
   }, [admin, selectedProjectId, projects]);
+
+  const loadSelectedProjectVideo = async () => {
+    if (!selectedProjectId) return;
+    try { setSelectedProjectVideo(await api.getProjectVideo(selectedProjectId)); }
+    catch { setSelectedProjectVideo(null); }
+  };
+
+  useEffect(() => { if (admin && selectedProjectId) loadSelectedProjectVideo(); }, [admin, selectedProjectId]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -104,15 +117,13 @@ export default function AdminDashboardPage() {
           </div>
           {loginError && <div className="bg-red-950/50 border border-red-500/40 text-red-200 p-3.5 text-xs">{loginError}</div>}
           <form onSubmit={handleLogin} className="space-y-4">
-            <input type="email" required value={loginForm.email} onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })} placeholder="admin@xlncprime.com" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
-            <input type="password" required value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Password" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
+            <input type="email" autoComplete="username" required value={loginForm.email} onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })} placeholder="Administrator email" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
+            <input type="password" autoComplete="current-password" required value={loginForm.password} onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })} placeholder="Password" className="w-full bg-obsidian border border-white/15 px-4 py-3 text-sm text-ivory outline-none focus:border-gold" />
             <button type="submit" disabled={loginLoading} className="w-full bg-gold hover:bg-champagne text-obsidian font-semibold text-xs uppercase tracking-[0.22em] py-4 flex items-center justify-center gap-2">
               {loginLoading && <Loader2 className="w-4 h-4 animate-spin" />} Sign In
             </button>
           </form>
-          <p className="text-[11px] text-center text-muted border-t border-white/10 pt-4">
-            Default login: <span className="text-champagne">admin@xlncprime.com</span> / <span className="text-champagne">ChangeMe@XLNC2026</span>
-          </p>
+          <p className="text-[11px] text-center text-muted border-t border-white/10 pt-4">Administrator access is restricted to authorised users.</p>
         </div>
       </div>
     );
@@ -126,9 +137,12 @@ export default function AdminDashboardPage() {
             <p className="text-xs uppercase tracking-[0.26em] text-gold">Management Portal</p>
             <h1 className="font-serif text-4xl md:text-5xl text-champagne mt-1">Admin Dashboard</h1>
           </div>
-          <button onClick={() => { setAuthToken(null); setAdmin(null); }} className="self-start inline-flex items-center gap-2 border border-gold/40 text-champagne text-xs uppercase tracking-[0.2em] px-5 py-3">
-            <LogOut className="w-4 h-4" /> Sign Out
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={async () => { try { await downloadAdminBackup(); notify('success', 'Data backup downloaded. Store it securely.'); } catch (err) { notify('error', err.message); } }} className="self-start inline-flex items-center gap-2 border border-gold/40 text-champagne text-xs uppercase tracking-[0.16em] px-4 py-3">Download Data Backup</button>
+            <button onClick={() => { setAuthToken(null); setAdmin(null); }} className="self-start inline-flex items-center gap-2 border border-gold/40 text-champagne text-xs uppercase tracking-[0.2em] px-5 py-3">
+              <LogOut className="w-4 h-4" /> Sign Out
+            </button>
+          </div>
         </div>
 
         {toast.text && (
@@ -186,6 +200,17 @@ export default function AdminDashboardPage() {
             <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="bg-charcoal border border-white/15 px-4 py-3 text-sm text-ivory">
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+            <section className="bg-charcoal border border-gold/25 p-7 space-y-4">
+              <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                <div><h3 className="font-serif text-3xl text-champagne">Project Promotional Video</h3><p className="text-sm text-muted mt-2">Uploads directly to Bunny Stream with resumable transfer. Maximum file size: 5 GB.</p></div>
+                {(selectedProjectVideo?.video || selectedProjectVideo?.pending) && <button type="button" disabled={videoBusy} onClick={async () => { try { await api.deleteProjectVideo(selectedProjectId); clearProjectVideoUpload(selectedProjectId); notify('success', 'Project video and any unfinished upload were removed.'); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } }} className="text-xs text-red-300 underline disabled:opacity-50">Remove video / clear unfinished upload</button>}
+              </div>
+              {selectedProjectVideo?.video ? <div className="border border-white/10 p-4 text-sm text-ivory/80">Current video: <span className="text-champagne">{selectedProjectVideo.video.title}</span><span className="ml-3 text-xs text-gold">Uploaded · may take a few minutes to finish encoding</span></div> : selectedProjectVideo?.pending ? <div className="border border-amber-500/30 p-4 text-sm text-ivory/80">Unfinished upload: <span className="text-champagne">{selectedProjectVideo.pending.title}</span><span className="block text-xs text-muted mt-1">Select the same file in this browser to resume, or clear this upload and start again.</span></div> : <p className="text-xs text-muted">No promotional video is set for this project.</p>}
+              <input type="text" aria-label="Video title" placeholder="Video title (for example, XLNC Astro Project Film)" value={projectVideoFile?.title || ''} onChange={(e) => setProjectVideoFile((current) => current ? { ...current, title: e.target.value } : { file: null, title: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(e) => setProjectVideoFile((current) => ({ file: e.target.files?.[0] || null, title: current?.title || '' }))} className="w-full text-xs text-muted" />
+              {videoBusy && <div className="space-y-2" aria-live="polite"><div className="flex justify-between text-xs text-champagne"><span>Uploading video directly to Bunny Stream</span><span>{videoProgress}%</span></div><div className="h-2 bg-obsidian"><div className="h-2 bg-gold transition-all" style={{ width: `${videoProgress}%` }} /></div><p className="text-xs text-muted">Keep this tab open until the transfer finishes. If the connection drops, select the same file again to resume.</p></div>}
+              <button type="button" disabled={videoBusy || !projectVideoFile?.file || !selectedProjectId} onClick={async () => { setVideoBusy(true); setVideoProgress(0); try { await uploadProjectVideo({ projectId: selectedProjectId, file: projectVideoFile.file, title: projectVideoFile.title?.trim() || projectVideoFile.file.name, onProgress: setVideoProgress }); notify('success', 'Video uploaded. Bunny is preparing it for playback.'); setProjectVideoFile(null); await Promise.all([loadDashboardData(), loadSelectedProjectVideo()]); } catch (err) { notify('error', err.message); } finally { setVideoBusy(false); } }} className="w-full md:w-auto bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{videoBusy ? 'Uploading…' : 'Upload Project Video'}</button>
+            </section>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('category', mediaForm.category); fd.append('title', mediaForm.title); fd.append('caption', mediaForm.caption); fd.append('file', mediaForm.file); await api.uploadProjectMedia(selectedProjectId, fd); notify('success', 'Photo uploaded.'); loadDashboardData(); }} className="bg-charcoal border border-white/10 p-7 space-y-4">
                 <h3 className="font-serif text-3xl text-champagne">Upload Photograph</h3>
@@ -200,7 +225,7 @@ export default function AdminDashboardPage() {
               </form>
               <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('brochure', brochureFile); await api.uploadBrochure(selectedProjectId, fd); notify('success', 'Brochure PDF published.'); loadDashboardData(); }} className="bg-charcoal border border-white/10 p-7 space-y-4">
                 <h3 className="font-serif text-3xl text-champagne">Upload Brochure PDF</h3>
-                {selectedProjectDetail?.brochure_url && <p className="text-xs text-champagne flex items-center gap-2"><FileText className="w-4 h-4" /> {selectedProjectDetail.brochure_url}</p>}
+                {selectedProjectDetail?.brochure_url && <div className="flex items-center justify-between gap-3 text-xs text-champagne"><a href={selectedProjectDetail.brochure_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 underline"><FileText className="w-4 h-4" /> View current brochure</a><button type="button" onClick={async () => { await api.deleteBrochure(selectedProjectId); notify('success', 'Brochure removed.'); loadDashboardData(); }} className="text-red-300 underline">Remove</button></div>}
                 <input type="file" accept="application/pdf" required onChange={(e) => setBrochureFile(e.target.files?.[0] || null)} className="w-full text-xs text-muted" />
                 <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5">Publish Brochure PDF</button>
               </form>
@@ -221,8 +246,8 @@ export default function AdminDashboardPage() {
 
         {activeTab === 'progress' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(); fd.append('milestone_title', progressForm.milestone_title); fd.append('update_date', progressForm.update_date); fd.append('phase_badge', progressForm.phase_badge); fd.append('description', progressForm.description); Array.from(progressForm.files || []).forEach((f) => fd.append('files', f)); await api.publishProgressUpdate(selectedProjectId, fd); notify('success', 'Construction update published.'); loadDashboardData(); }} className="lg:col-span-5 bg-charcoal border border-white/10 p-7 space-y-4">
-              <h2 className="font-serif text-3xl text-champagne">Publish Construction Update</h2>
+            <form onSubmit={async (e) => { e.preventDefault(); if (editingProgressId) { await api.updateProgressUpdate(editingProgressId, progressForm); notify('success', 'Construction update saved.'); setEditingProgressId(null); setProgressForm({ milestone_title: '', update_date: new Date().toISOString().slice(0, 10), phase_badge: 'Superstructure', description: '', files: [] }); } else { const fd = new FormData(); fd.append('milestone_title', progressForm.milestone_title); fd.append('update_date', progressForm.update_date); fd.append('phase_badge', progressForm.phase_badge); fd.append('description', progressForm.description); Array.from(progressForm.files || []).forEach((f) => fd.append('files', f)); await api.publishProgressUpdate(selectedProjectId, fd); notify('success', 'Construction update published.'); } loadDashboardData(); }} className="lg:col-span-5 bg-charcoal border border-white/10 p-7 space-y-4">
+              <h2 className="font-serif text-3xl text-champagne">{editingProgressId ? 'Edit Construction Update' : 'Publish Construction Update'}</h2>
               <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory">
                 {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -230,14 +255,15 @@ export default function AdminDashboardPage() {
               <input type="date" required value={progressForm.update_date} onChange={(e) => setProgressForm({ ...progressForm, update_date: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
               <input type="text" placeholder="Phase Badge" value={progressForm.phase_badge} onChange={(e) => setProgressForm({ ...progressForm, phase_badge: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
               <textarea rows={4} required placeholder="Progress Description" value={progressForm.description} onChange={(e) => setProgressForm({ ...progressForm, description: e.target.value })} className="w-full bg-obsidian border border-white/15 px-3.5 py-2.5 text-sm text-ivory" />
-              <input type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime" onChange={(e) => setProgressForm({ ...progressForm, files: e.target.files })} className="w-full text-xs text-muted" />
-              <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5">Publish Site Update</button>
+              {!editingProgressId && <input type="file" multiple accept="image/*,video/mp4,video/webm,video/quicktime" onChange={(e) => setProgressForm({ ...progressForm, files: e.target.files })} className="w-full text-xs text-muted" />}
+              <button type="submit" className="w-full bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold py-3.5">{editingProgressId ? 'Save Site Update' : 'Publish Site Update'}</button>
+              {editingProgressId && <button type="button" onClick={() => { setEditingProgressId(null); setProgressForm({ milestone_title: '', update_date: new Date().toISOString().slice(0, 10), phase_badge: 'Superstructure', description: '', files: [] }); }} className="w-full border border-white/20 text-ivory text-xs uppercase tracking-[0.2em] py-3">Cancel Edit</button>}
             </form>
             <div className="lg:col-span-7 space-y-4">
               {updates.map((u) => (
                 <div key={u.id} className="bg-charcoal border border-white/10 p-5 flex justify-between gap-4">
                   <div><p className="text-xs text-gold">{u.project_name} · {u.update_date}</p><h4 className="font-serif text-2xl text-ivory">{u.milestone_title}</h4><p className="text-xs text-ivory/75 mt-1">{u.description}</p></div>
-                  <button onClick={async () => { await api.deleteProgressUpdate(u.id); loadDashboardData(); }} className="text-red-300"><Trash2 className="w-4 h-4" /></button>
+                  <div className="flex items-start gap-3"><button aria-label={`Edit ${u.milestone_title}`} onClick={() => { setEditingProgressId(u.id); setSelectedProjectId(String(u.project_id)); setProgressForm({ milestone_title: u.milestone_title, update_date: u.update_date, phase_badge: u.phase_badge || '', description: u.description, files: [] }); }} className="text-champagne text-xs underline">Edit</button><button aria-label={`Delete ${u.milestone_title}`} onClick={async () => { await api.deleteProgressUpdate(u.id); loadDashboardData(); }} className="text-red-300"><Trash2 className="w-4 h-4" /></button></div>
                 </div>
               ))}
             </div>

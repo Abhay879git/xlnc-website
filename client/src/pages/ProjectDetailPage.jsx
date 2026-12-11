@@ -65,6 +65,17 @@ export default function ProjectDetailPage() {
         </div>
       </section>
 
+      {project.hero_video?.video_id && project.hero_video?.library_id && (
+        <section className="py-16 md:py-20 bg-charcoal border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-5 md:px-10 space-y-6">
+            <div><p className="text-xs uppercase tracking-[0.28em] text-gold">Project Film</p><h2 className="font-serif text-4xl text-champagne mt-2">{project.hero_video.title || `${project.name} Project Film`}</h2></div>
+            <div className="aspect-video overflow-hidden border border-gold/20 bg-obsidian">
+              <iframe title={project.hero_video.title || `${project.name} Project Film`} src={`https://iframe.mediadelivery.net/embed/${encodeURIComponent(project.hero_video.library_id)}/${encodeURIComponent(project.hero_video.video_id)}`} loading="lazy" className="w-full h-full" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;" allowFullScreen />
+            </div>
+          </div>
+        </section>
+      )}
+
       {Object.keys(summary).length > 0 && (
         <section className="bg-charcoal border-y border-gold/20 py-10">
           <div className="max-w-7xl mx-auto px-5 md:px-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">

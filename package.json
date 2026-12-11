@@ -1,1 +1,9 @@
-{"name":"xlnc-prime-developers","private":true,"scripts":{"build":"cd client && npm install --include=dev && npm run build && cd ../server && npm install","start":"cd server && npm start"}}
+{
+  "name": "xlnc-prime-developers",
+  "private": true,
+  "engines": { "node": ">=20.19.0" },
+  "scripts": {
+    "build": "npm ci --prefix client --include=dev && npm run --prefix client build && npm ci --prefix server --omit=dev",
+    "start": "npm start --prefix server"
+  }
+}

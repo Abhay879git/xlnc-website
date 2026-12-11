@@ -7,8 +7,7 @@ export function requireAdmin(req, res, next) {
   }
   const token = header.slice(7);
   try {
-    const secret = process.env.JWT_SECRET || 'dev-insecure-secret-change-me';
-    req.admin = jwt.verify(token, secret);
+    req.admin = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid or expired session token.' });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Phone, Mail, MessageCircle, MapPin } from 'lucide-react';
+import { Mail, MapPin, Phone, MessageCircle } from 'lucide-react';
 import { api } from '../services/api';
 import Reveal from '../components/Reveal';
 import EnquiryForm from '../components/EnquiryForm';
@@ -25,11 +25,26 @@ export default function ContactPage() {
               <div className="space-y-5 text-sm">
                 <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">XLNC Astro Site Location</p><p className="text-ivory/85">Khadilkar Road &amp; Navakal Path, Girgaon, Mumbai</p></div></div>
                 <div className="flex items-start gap-4"><Mail className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Official Email</p><a href="mailto:Xlncprimedevlop@gmail.com" className="text-ivory hover:text-champagne">Xlncprimedevlop@gmail.com</a></div></div>
-                <div className="flex items-start gap-4"><Phone className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Telephone [Demo Placeholder]</p><a href="tel:+912200000000" className="text-ivory hover:text-champagne block">+91 22 0000 0000</a></div></div>
               </div>
-              <a href="https://wa.me/919800000000?text=Hello%20XLNC%20Prime%20Developers" target="_blank" rel="noreferrer" className="w-full inline-flex items-center justify-center gap-3 bg-emerald-700/90 hover:bg-emerald-600 text-white text-xs uppercase tracking-[0.2em] font-medium py-4">
-                <MessageCircle className="w-4 h-4" /> Connect via WhatsApp [Demo Number]
-              </a>
+              <div className="flex items-start gap-4">
+  <Phone className="w-5 h-5 text-gold mt-0.5 shrink-0" />
+  <div>
+    <p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Phone</p>
+    <a href="tel:+918928914464" className="text-ivory hover:text-champagne">
+      +91 89289 14464
+    </a>
+  </div>
+</div>
+<div>
+  <a
+    href="https://wa.me/918928914464?text=Hello%20XLNC%20Prime%20Developers"
+    target="_blank"
+    rel="noreferrer"
+    className="inline-flex items-center gap-2.5 text-xs uppercase tracking-[0.18em] text-gold border border-gold/35 hover:bg-gold hover:text-obsidian px-4 py-2.5 transition-all"
+  >
+    <MessageCircle className="w-4 h-4" /> WhatsApp Concierge
+  </a>
+</div>
             </div>
           </div>
           <div className="lg:col-span-7 bg-charcoal border border-gold/25 p-8 md:p-10 space-y-6">
