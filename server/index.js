@@ -22,7 +22,6 @@ validateEnvironment();
 app.set('trust proxy', 1);
 
 if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) throw new Error('DATABASE_URL is required in production.');
-if (process.env.NODE_ENV === 'production' && !process.env.UPLOADS_DIR) throw new Error('UPLOADS_DIR must point to the mounted persistent disk in production.');
 await initDatabase();
 
 app.use((req, res, next) => {
@@ -54,7 +53,16 @@ function rateLimit({ windowMs, max, keyPrefix }) {
 }
 const uploadsRoot = process.env.UPLOADS_DIR || path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsRoot)) fs.mkdirSync(uploadsRoot, { recursive: true });
-app.use('/uploads', express.static(uploadsRoot, { fallthrough: false, maxAge: '1d' }));
+const legacyCdn = process.env.BUNNY_CDN_URL?.trim().replace(/\/+$/, '');
+const migratedFile = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:jpe?g|png|webp|pdf|mp4|webm|mov)$/i;
+const hasLegacyCdn = /^https:\/\/[a-z0-9-]+\.b-cdn\.net$/i.test(legacyCdn || '');
+app.use('/uploads', express.static(uploadsRoot, { maxAge: '1d', index: false }));
+app.get('/uploads/:filename', (req, res, next) => {
+  const { filename } = req.params;
+  if (!hasLegacyCdn || !migratedFile.test(filename)) return next();
+  res.redirect(302, `${legacyCdn}/legacy-uploads/${encodeURIComponent(filename)}`);
+});
+app.use('/uploads', (_req, res) => res.status(404).json({ error: 'File not found.' }));
 app.use('/api/admin/login', rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyPrefix: 'login' }));
 app.use('/api/enquiries', rateLimit({ windowMs: 15 * 60 * 1000, max: 4, keyPrefix: 'enquiry' }));
 app.use('/api/chat', rateLimit({ windowMs: 60 * 1000, max: 12, keyPrefix: 'chat' }));
