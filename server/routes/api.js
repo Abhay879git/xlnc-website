@@ -70,6 +70,41 @@ function slugify(str) {
   return str.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 }
 
+function parseProjectSections(body, existing = {}) {
+  const fields = {
+    tower_summary: {},
+    floor_plans_data: [],
+    specifications: [],
+    location_highlights: [],
+  };
+  for (const [key, fallback] of Object.entries(fields)) {
+    if (body[key] === undefined) {
+      fields[key] = existing[key] ?? fallback;
+      continue;
+    }
+    if (typeof body[key] !== 'string' || body[key].length > 60000) {
+      return { error: `${key.replaceAll('_', ' ')} must be valid JSON under 60,000 characters.` };
+    }
+    try { fields[key] = JSON.parse(body[key]); }
+    catch { return { error: `${key.replaceAll('_', ' ')} contains invalid JSON. Check the brackets and commas.` }; }
+  }
+
+  const summary = fields.tower_summary;
+  if (!summary || typeof summary !== 'object' || Array.isArray(summary) || Object.values(summary).some((value) => typeof value !== 'string')) {
+    return { error: 'Quick Facts must be a JSON object with text values.' };
+  }
+  if (!Array.isArray(fields.floor_plans_data) || fields.floor_plans_data.some((plan) => !plan || typeof plan.name !== 'string' || typeof plan.carpetArea !== 'string' || !Array.isArray(plan.rooms) || plan.rooms.some((room) => !room || typeof room.label !== 'string' || typeof room.dimensions !== 'string' || typeof room.area !== 'string'))) {
+    return { error: 'Floor Plans must be a JSON list with name, carpetArea, and rooms containing label, dimensions, and area.' };
+  }
+  if (!Array.isArray(fields.specifications) || fields.specifications.some((spec) => !spec || typeof spec.category !== 'string' || !Array.isArray(spec.items) || spec.items.some((item) => typeof item !== 'string'))) {
+    return { error: 'Specifications must be a JSON list with category and a list of text items.' };
+  }
+  if (!Array.isArray(fields.location_highlights) || fields.location_highlights.some((item) => !item || typeof item.label !== 'string' || typeof item.detail !== 'string')) {
+    return { error: 'Nearby Places must be a JSON list with label and detail text.' };
+  }
+  return { sections: fields };
+}
+
 function getBunnyConfig() {
   const libraryId = process.env.BUNNY_STREAM_LIBRARY_ID?.trim();
   const apiKey = process.env.BUNNY_STREAM_API_KEY?.trim();
@@ -258,6 +293,8 @@ router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file
 
   const parsedAmenities =
     typeof amenities === 'string' ? JSON.parse(amenities || '[]') : amenities || [];
+  const parsedSections = parseProjectSections(req.body);
+  if (parsedSections.error) return res.status(400).json({ error: parsedSections.error });
 
   const created = {
     id: nextId(db),
@@ -267,11 +304,11 @@ router.post('/admin/projects', requireAdmin, imageUpload.single('hero_image_file
     status: status?.trim() || 'Upcoming Development',
     tagline: tagline?.trim() || '',
     overview: overview?.trim() || '',
-    tower_summary: {},
+    tower_summary: parsedSections.sections.tower_summary,
     amenities: parsedAmenities,
-    specifications: [],
-    floor_plans_data: [],
-    location_highlights: [],
+    specifications: parsedSections.sections.specifications,
+    floor_plans_data: parsedSections.sections.floor_plans_data,
+    location_highlights: parsedSections.sections.location_highlights,
     hero_image: req.file ? `/uploads/${req.file.filename}` : hero_image || '',
     brochure_url: '',
     is_demo: is_demo === 'true' || is_demo === true,
@@ -290,6 +327,8 @@ router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_f
 
   const existing = db.projects[idx];
   const { name, location, status, tagline, overview, amenities, hero_image, is_demo } = req.body;
+  const parsedSections = parseProjectSections(req.body, existing);
+  if (parsedSections.error) return res.status(400).json({ error: parsedSections.error });
 
   db.projects[idx] = {
     ...existing,
@@ -304,6 +343,7 @@ router.put('/admin/projects/:id', requireAdmin, imageUpload.single('hero_image_f
           ? JSON.parse(amenities || '[]')
           : amenities
         : existing.amenities,
+    ...parsedSections.sections,
     hero_image: req.file
       ? `/uploads/${req.file.filename}`
       : hero_image !== undefined

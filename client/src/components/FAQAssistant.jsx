@@ -1,13 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, MessageCircle, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { api } from '../services/api';
 import useSiteSettings from '../hooks/useSiteSettings';
 
 export default function FAQAssistant() {
   const [open, setOpen] = useState(false);
   const [selectedQuestion, setSelectedQuestion] = useState(null);
+  const [projects, setProjects] = useState([]);
   const { pathname } = useLocation();
   const siteSettings = useSiteSettings();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let active = true;
+    api.getProjects().then((items) => { if (active) setProjects(items); }).catch(() => {});
+    return () => { active = false; };
+  }, [open]);
 
   if (pathname.startsWith('/admin')) return null;
 
@@ -16,20 +25,15 @@ export default function FAQAssistant() {
       question: 'What does XLNC Prime Developers do?',
       answer: 'XLNC Prime Developers is a Mumbai real estate company focused on residential and commercial developments, with an emphasis on thoughtful planning and considered design.',
     },
-    {
-      question: 'Where is XLNC Astro located?',
-      answer: 'XLNC Astro is located in Girgaon, Mumbai. Its project page has the location and project information.',
-      link: { to: '/projects/xlnc-astro', label: 'Explore XLNC Astro' },
-    },
+    ...projects.map((project) => ({
+      question: `Tell me about ${project.name}`,
+      answer: [project.location, project.status, project.tagline, project.overview].filter(Boolean).join(' '),
+      link: { to: `/projects/${project.slug}`, label: `Explore ${project.name}` },
+    })),
     {
       question: 'How can I request a brochure or arrange a visit?',
       answer: 'Send us an enquiry and tell us which development you are interested in. The team can follow up about available information and arranging a site briefing.',
       link: { to: '/contact', label: 'Contact the team' },
-    },
-    {
-      question: 'Is XLNC Chambers open for enquiries?',
-      answer: 'XLNC Chambers is listed as an upcoming development. Some project details are still to be confirmed, so please contact the team for the latest information.',
-      link: { to: '/projects/xlnc-chambers', label: 'View XLNC Chambers' },
     },
     {
       question: 'How do I contact XLNC Prime Developers?',
