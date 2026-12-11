@@ -41,7 +41,7 @@ export default function ChatAssistant() {
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
       {open && (
-        <section aria-label="Chat with XLNC Prime" className="flex h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden border border-gold/35 bg-charcoal shadow-2xl shadow-black/50">
+        <section id="xlnc-chat-panel" aria-label="Chat with XLNC Prime" className="flex h-[min(34rem,calc(100vh-7rem))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden border border-gold/35 bg-charcoal shadow-2xl shadow-black/50">
           <div className="flex items-center justify-between border-b border-white/10 bg-obsidian px-5 py-4">
             <div>
               <p className="text-[10px] uppercase tracking-[0.22em] text-gold">XLNC Prime Developers</p>
@@ -88,9 +88,8 @@ export default function ChatAssistant() {
           </form>
         </section>
       )}
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex items-center gap-2.5 border border-gold bg-gold px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.15em] text-obsidian shadow-xl shadow-black/30 transition-colors hover:bg-champagne">
-        {open ? <X className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />}
-        {open ? 'Close' : 'Chat with us'}
+      <button type="button" aria-label={open ? 'Close chat' : 'Open chat'} aria-expanded={open} aria-controls="xlnc-chat-panel" title="Chat with XLNC Prime" onClick={() => setOpen((value) => !value)} className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-gold bg-gold text-obsidian shadow-xl shadow-black/30 transition-colors hover:bg-champagne focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+        {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
       </button>
     </div>
   );

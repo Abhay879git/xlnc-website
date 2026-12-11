@@ -352,7 +352,10 @@ export async function writeDb(data) {
   const serialized = JSON.stringify(data);
   if (pool) {
     writeQueue = writeQueue.catch(() => {}).then(() => pool.query(
-      'UPDATE xlnc_app_state SET payload = $1::jsonb, updated_at = NOW() WHERE id = 1',
+      `INSERT INTO xlnc_app_state (id, payload, updated_at)
+       VALUES (1, $1::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE
+       SET payload = EXCLUDED.payload, updated_at = NOW()`,
       [serialized],
     ));
     await writeQueue;
