@@ -13,7 +13,51 @@ const router = express.Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadsRoot = process.env.UPLOADS_DIR || path.join(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsRoot)) fs.mkdirSync(uploadsRoot, { recursive: true });
+function rewriteBunnyUrls(value) {
+  const zone = process.env.BUNNY_STORAGE_ZONE;
+  const cdnUrl = process.env.BUNNY_CDN_URL?.replace(/\/+$/, '');
 
+  if (typeof value === 'string') {
+    if (!zone || !cdnUrl) return value;
+
+    try {
+      const asset = new URL(value);
+
+      if (
+        asset.hostname.endsWith('.storage.bunnycdn.com') &&
+        asset.pathname.startsWith(`/${zone}/`)
+      ) {
+        const objectPath = asset.pathname.slice(zone.length + 2);
+        return `${cdnUrl}/${objectPath}${asset.search}${asset.hash}`;
+      }
+    } catch {
+      return value;
+    }
+
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(rewriteBunnyUrls);
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        rewriteBunnyUrls(item),
+      ])
+    );
+  }
+
+  return value;
+}
+
+router.use((req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = (body) => originalJson(rewriteBunnyUrls(body));
+  next();
+});
 
 const storage = multer.memoryStorage();
 

@@ -1,5 +1,5 @@
 {
-  "nextId": 104,
+  "nextId": 105,
   "admins": [
     {
       "id": 1,
@@ -324,6 +324,15 @@
       "caption": "Placeholder pending official XLNC Chambers renders.",
       "file_url": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1400&q=80",
       "is_demo": true
+    },
+    {
+      "id": 105,
+      "project_id": 1,
+      "category": "exterior",
+      "title": "Screenshot_20261208-205959 (1) (1).png",
+      "caption": "",
+      "file_url": "https://xlnc-prime-media.b-cdn.net/projects/xlnc-astro/gallery/a681a7c9-3637-4446-ba8d-fbb2c0f27b44.png",
+      "is_demo": false
     }
   ],
   "construction_updates": [
