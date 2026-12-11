@@ -33,7 +33,51 @@ const DEFAULT_HOME_CONTENT = {
   contact_location: 'Khadilkar Road & Navakal Path, Girgaon, Mumbai',
 };
 
+function normalizeBunnyUrls(value) {
+  const zone = process.env.BUNNY_STORAGE_ZONE?.trim();
+  const region = process.env.BUNNY_STORAGE_REGION?.trim();
+  const cdnUrl = process.env.BUNNY_CDN_URL?.trim().replace(/\/+$/, '');
+
+  // Leave all data untouched until the Bunny destination is fully configured.
+  if (!zone || !cdnUrl) return value;
+
+  if (typeof value === 'string') {
+    try {
+      const asset = new URL(value);
+      const expectedHost = region ? `${region}.storage.bunnycdn.com` : null;
+      const storagePrefix = `/${zone}/`;
+
+      if (
+        asset.protocol === 'https:' &&
+        asset.hostname.endsWith('.storage.bunnycdn.com') &&
+        (!expectedHost || asset.hostname === expectedHost) &&
+        asset.pathname.startsWith(storagePrefix)
+      ) {
+        const objectPath = asset.pathname.slice(storagePrefix.length);
+        return `${cdnUrl}/${objectPath}${asset.search}${asset.hash}`;
+      }
+    } catch {
+      // Keep malformed or non-URL values exactly as stored.
+    }
+
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeBunnyUrls);
+  }
+
+  if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      value[key] = normalizeBunnyUrls(item);
+    }
+  }
+
+  return value;
+}
+
 function ensureSiteSettings(data) {
+  normalizeBunnyUrls(data);
   data.site_settings = {
     home_hero_image: '',
     ...(data.site_settings || {}),
