@@ -14,6 +14,34 @@ let writeQueue = Promise.resolve();
 
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
+const DEFAULT_HOME_CONTENT = {
+  hero_eyebrow: 'XLNC Prime Developers · Mumbai, India',
+  hero_title: 'Architecture Crafted for Enduring Distinction.',
+  hero_description: "From South Mumbai's historic Girgaon precinct to next-generation executive spaces, XLNC Prime Developers unites structural discipline, refined residences, and modern engineering.",
+  hero_primary_label: 'Explore XLNC Astro',
+  hero_secondary_label: 'View All Developments',
+  company_eyebrow: 'About XLNC Prime Developers',
+  company_title: 'Thoughtful Places. Lasting Value.',
+  company_description: 'XLNC Prime Developers is a Mumbai real estate company focused on shaping thoughtful places to live and work, with careful planning, considered design, and lasting value for the communities they serve.',
+  portfolio_eyebrow: 'Curated Portfolio',
+  portfolio_title: 'Featured Developments',
+  portfolio_link_label: 'Complete Portfolio',
+  contact_eyebrow: 'Private Consultation',
+  contact_title: 'Connect with XLNC Prime Developers',
+  contact_description: 'Request official floor plans, schedule a site briefing at Khadilkar Road, Girgaon, or register priority interest for XLNC Chambers.',
+  contact_email: 'Xlncprimedevlop@gmail.com',
+  contact_location: 'Khadilkar Road & Navakal Path, Girgaon, Mumbai',
+};
+
+function ensureSiteSettings(data) {
+  data.site_settings = {
+    home_hero_image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=2000&q=85',
+    ...(data.site_settings || {}),
+    home_content: { ...DEFAULT_HOME_CONTENT, ...(data.site_settings?.home_content || {}) },
+  };
+  return data;
+}
+
 function createSeedData() {
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPass = process.env.ADMIN_PASSWORD;
@@ -301,20 +329,25 @@ function createSeedData() {
       },
     ],
     enquiries: [],
+    site_settings: {
+      home_hero_image: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=2000&q=85',
+      home_content: { ...DEFAULT_HOME_CONTENT },
+    },
   };
 }
 
 export function readDb() {
-  if (state) return state;
+  if (state) return ensureSiteSettings(state);
   if (process.env.NODE_ENV === 'production') {
     throw new Error('The database has not been initialized. Set DATABASE_URL and restart the service.');
   }
   if (fs.existsSync(dbFile)) state = JSON.parse(fs.readFileSync(dbFile, 'utf8'));
   else state = createSeedData();
-  return state;
+  return ensureSiteSettings(state);
 }
 
 export async function writeDb(data) {
+  ensureSiteSettings(data);
   state = data;
   const serialized = JSON.stringify(data);
   if (pool) {

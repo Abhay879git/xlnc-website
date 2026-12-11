@@ -3,10 +3,12 @@ import { Mail, MapPin, Phone, MessageCircle } from 'lucide-react';
 import { api } from '../services/api';
 import Reveal from '../components/Reveal';
 import EnquiryForm from '../components/EnquiryForm';
+import useSiteSettings from '../hooks/useSiteSettings';
 
 export default function ContactPage() {
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState({ id: null, name: 'General Enquiry' });
+  const siteSettings = useSiteSettings();
 
   useEffect(() => { api.getProjects().then(setProjects).catch(() => {}); }, []);
 
@@ -23,8 +25,8 @@ export default function ContactPage() {
             <div className="bg-charcoal border border-white/10 p-8 space-y-6">
               <h2 className="font-serif text-3xl text-champagne">Direct Channels</h2>
               <div className="space-y-5 text-sm">
-                <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">XLNC Astro Site Location</p><p className="text-ivory/85">Khadilkar Road &amp; Navakal Path, Girgaon, Mumbai</p></div></div>
-                <div className="flex items-start gap-4"><Mail className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Official Email</p><a href="mailto:Xlncprimedevlop@gmail.com" className="text-ivory hover:text-champagne">Xlncprimedevlop@gmail.com</a></div></div>
+                <div className="flex items-start gap-4"><MapPin className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Office &amp; Site Location</p><p className="text-ivory/85">{siteSettings.contact_location}</p></div></div>
+                <div className="flex items-start gap-4"><Mail className="w-5 h-5 text-gold mt-0.5 shrink-0" /><div><p className="text-xs uppercase tracking-[0.18em] text-gold mb-1">Official Email</p><a href={`mailto:${siteSettings.contact_email}`} className="text-ivory hover:text-champagne">{siteSettings.contact_email}</a></div></div>
               </div>
               <div className="flex items-start gap-4">
   <Phone className="w-5 h-5 text-gold mt-0.5 shrink-0" />
