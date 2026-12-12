@@ -81,6 +81,7 @@ function createUpload(allowedTypes, fileSize = 15 * 1024 * 1024) {
 
 const imageUpload = createUpload(imageTypes, 15 * 1024 * 1024);
 const brochureUpload = createUpload(['application/pdf'], 20 * 1024 * 1024);
+const homeVideoUpload = createUpload(['video/mp4'], 3 * 1024 * 1024);
 const progressUpload = createUpload([...imageTypes, ...videoTypes], 100 * 1024 * 1024);
 
 function hasValidSignature(buffer, mime) {
@@ -409,8 +410,32 @@ router.get('/projects', (_req, res) => {
 });
 
 router.get('/home-settings', (_req, res) => {
-  const { home_hero_image, home_content } = readDb().site_settings || {};
-  res.json({ home_hero_image: home_hero_image || '', home_content: home_content || {} });
+  const { home_hero_image, home_hero_video, home_content } = readDb().site_settings || {};
+  res.json({ home_hero_image: home_hero_image || '', home_hero_video: home_hero_video || '', home_content: home_content || {} });
+});
+
+router.post('/admin/home-settings/video', requireAdmin, homeVideoUpload.single('video'), verifyUpload, async (req, res, next) => {
+  if (!req.file) return res.status(400).json({ error: 'Choose an MP4 video to upload.' });
+  try {
+    const { url } = await uploadToBunny(req.file, 'site/home');
+    const db = readDb();
+    db.site_settings = { ...db.site_settings, home_hero_video: url };
+    await writeDb(db);
+    res.json({ home_hero_video: url });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/admin/home-settings/video', requireAdmin, async (_req, res, next) => {
+  try {
+    const db = readDb();
+    db.site_settings = { ...db.site_settings, home_hero_video: '' };
+    await writeDb(db);
+    res.json({ home_hero_video: '' });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.put('/admin/home-settings/content', requireAdmin, async (req, res) => {

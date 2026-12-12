@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
@@ -10,6 +10,10 @@ export default function HomePage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [heroImage, setHeroImage] = useState('');
+  const [heroVideo, setHeroVideo] = useState('');
+  const [videoAllowed, setVideoAllowed] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const videoRef = useRef(null);
   const [homeContent, setHomeContent] = useState({
     hero_eyebrow: 'XLNC Prime Developers · Mumbai, India',
     hero_title: 'Architecture Crafted for Enduring Distinction.',
@@ -27,9 +31,34 @@ export default function HomePage() {
     api.getProjects().then(setProjects).catch(() => {}).finally(() => setLoading(false));
     api.getHomeSettings().then((settings) => {
       if (settings.home_hero_image) setHeroImage(settings.home_hero_image);
+      setHeroVideo(settings.home_hero_video || '');
       if (settings.home_content) setHomeContent((current) => ({ ...current, ...settings.home_content }));
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const connection = navigator.connection;
+    const update = () => {
+      const allowed = !motion.matches && !connection?.saveData
+        && !['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+      setVideoAllowed(allowed);
+      if (!allowed) setVideoPlaying(false);
+    };
+    update();
+    motion.addEventListener('change', update);
+    connection?.addEventListener('change', update);
+    return () => {
+      motion.removeEventListener('change', update);
+      connection?.removeEventListener('change', update);
+    };
+  }, []);
+
+  const toggleVideo = () => {
+    const video = videoRef.current;
+    if (video.paused) video.play().catch(() => setVideoPlaying(false));
+    else video.pause();
+  };
 
   return (
     <div>
@@ -38,6 +67,21 @@ export default function HomePage() {
           className="absolute inset-0 bg-cover bg-center scale-105"
           style={{ backgroundImage: `url('${heroImage}')` }}
         />
+        {heroVideo && videoAllowed && (
+          <video
+            ref={videoRef}
+            src={heroVideo}
+            autoPlay
+            muted
+            loop
+            playsInline
+            aria-hidden="true"
+            onPlaying={() => setVideoPlaying(true)}
+            onPause={() => setVideoPlaying(false)}
+            onError={() => { setVideoPlaying(false); setHeroVideo(''); }}
+            className={`absolute inset-0 h-full w-full object-cover ${videoPlaying ? 'opacity-100' : 'opacity-0'}`}
+          />
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/70 to-obsidian/45" />
         <div className="absolute inset-0 bg-gradient-to-r from-obsidian/90 via-obsidian/40 to-transparent" />
         <div className="relative z-10 max-w-7xl mx-auto px-5 md:px-10 w-full">
@@ -64,6 +108,11 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+        {heroVideo && videoAllowed && (
+          <button type="button" onClick={toggleVideo} className="absolute bottom-4 left-5 z-10 border border-gold/45 bg-obsidian/90 px-3 py-2 text-xs text-champagne md:left-10">
+            {videoPlaying ? 'Pause background video' : 'Play background video'}
+          </button>
+        )}
       </section>
 
       <section className="py-24 bg-obsidian border-t border-white/10">

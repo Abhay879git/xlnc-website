@@ -18,6 +18,7 @@ export default function AdminDashboardPage() {
   const [updates, setUpdates] = useState([]);
   const [homeHeroImage, setHomeHeroImage] = useState('');
   const [homeHeroFile, setHomeHeroFile] = useState(null);
+  const [homeHeroVideo, setHomeHeroVideo] = useState('');
   const [homeContent, setHomeContent] = useState({
     hero_eyebrow: '', hero_title: '', hero_description: '', hero_primary_label: '', hero_secondary_label: '',
     company_eyebrow: '', company_title: '', company_description: '', portfolio_eyebrow: '', portfolio_title: '', portfolio_link_label: '',
@@ -66,6 +67,7 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (admin) api.getHomeSettings().then((settings) => {
       setHomeHeroImage(settings.home_hero_image || '');
+      setHomeHeroVideo(settings.home_hero_video || '');
       setHomeContent((current) => ({ ...current, ...(settings.home_content || {}) }));
     }).catch((err) => notify('error', err.message));
   }, [admin]);
@@ -93,6 +95,32 @@ export default function AdminDashboardPage() {
       setAuthToken(res.token);
       setAdmin(res.admin);
     } catch (err) { setLoginError(err.message); } finally { setLoginLoading(false); }
+  };
+
+  const handleHomeVideo = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const file = data.get('video');
+    if (!file?.size) return notify('error', 'Choose an MP4 first.');
+    if (file.size > 3 * 1024 * 1024) return notify('error', 'Keep the MP4 under 3 MB.');
+
+    setBusy(true);
+    try {
+      const settings = await api.uploadHomeVideo(data);
+      setHomeHeroVideo(settings.home_hero_video);
+      form.reset();
+      notify('success', 'Homepage background video published.');
+    } catch (err) { notify('error', err.message); } finally { setBusy(false); }
+  };
+
+  const handleUnpublishHomeVideo = async () => {
+    setBusy(true);
+    try {
+      await api.unpublishHomeVideo();
+      setHomeHeroVideo('');
+      notify('success', 'The homepage now uses its background image.');
+    } catch (err) { notify('error', err.message); } finally { setBusy(false); }
   };
 
   const handleSaveHomeHero = async (e) => {
@@ -224,7 +252,23 @@ export default function AdminDashboardPage() {
               <button type="submit" disabled={busy || !homeHeroFile} className="bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-8 py-3.5 disabled:opacity-50">{busy ? 'Saving…' : 'Save Homepage Image'}</button>
             </form>
 
-            <form onSubmit={handleSaveHomeContent} className="bg-charcoal border border-gold/25 p-7 space-y-7">
+              <form onSubmit={handleHomeVideo} className="bg-charcoal border border-gold/25 p-7 space-y-5">
+                <div>
+                  <h2 className="font-serif text-3xl text-champagne">Homepage Background Video</h2>
+                  <p className="text-sm text-muted mt-2">Choose a wide, 5–10 second MP4 up to 3 MB. It loops silently. The hero image is used when video playback is unavailable.</p>
+                </div>
+                {homeHeroVideo && <video src={homeHeroVideo} controls muted playsInline preload="metadata" aria-label="Current homepage background video" className="w-full h-64 object-cover border border-white/10" />}
+                <label className="block text-sm text-champagne">
+                  Background video (MP4)
+                  <input name="video" type="file" accept="video/mp4,.mp4" required className="mt-2 block w-full text-xs text-muted" />
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  <button type="submit" disabled={busy} className="bg-gold text-obsidian text-xs uppercase tracking-[0.2em] font-semibold px-6 py-3.5 disabled:opacity-50">Publish Video</button>
+                  {homeHeroVideo && <button type="button" onClick={handleUnpublishHomeVideo} disabled={busy} className="border border-gold/45 text-champagne text-xs uppercase tracking-[0.2em] px-6 py-3.5 disabled:opacity-50">Use Image Instead</button>}
+                </div>
+              </form>
+
+              <form onSubmit={handleSaveHomeContent} className="bg-charcoal border border-gold/25 p-7 space-y-7">
               <div>
                 <h2 className="font-serif text-3xl text-champagne">Homepage Content</h2>
                 <p className="text-sm text-muted mt-2">Edit the text shown on the home page. Changes appear on the live site after you save. Use the Projects tab to change development names, photos, and descriptions.</p>
